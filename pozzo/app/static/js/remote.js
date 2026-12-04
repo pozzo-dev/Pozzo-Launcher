@@ -50,9 +50,14 @@ async function loadRemote() {
       </div>
     </div>
     <h4>${t("i.remote.devices.title")}</h4>
-    ${ph.devices.length ? `<table class="emu">${ph.devices.map((d) => `<tr><td>📱 ${esc(d.name)}</td>
+    ${ph.devices.length ? `<table class="emu">${ph.devices.map((d) => `<tr><td>${d.kind === "tv" ? "📺" : "📱"} ${esc(d.name)}</td>
       <td class="muted small">${t("i.remote.devices.paired", { d: new Date(d.created * 1000).toLocaleDateString(GSI18n.lang), l: new Date(d.last * 1000).toLocaleString(GSI18n.lang, { dateStyle: "short", timeStyle: "short" }) })}</td>
       <td><button class="btn" data-revoke="${esc(d.id)}">${t("i.remote.revoke")}</button></td></tr>`).join("")}</table>` : `<p class="muted small">${t("i.remote.none")}</p>`}
+    <h4>📺 ${t("i.remote.tv.title")}</h4>
+    <label class="chk small"><input type="checkbox" id="ph-tv"${ph.tv ? " checked" : ""}> ${t("i.remote.tv.enable", { port: ph.port + 1 })}</label>
+    ${ph.tv_error ? `<p class="status-bad small">${esc(ph.tv_error)}</p>` : ph.tv && ph.tv_running
+      ? `<p class="small">${t("i.remote.tv.addr", { addr: esc((ph.tv_addr || []).join(" · ")) })} <span class="ph-code">${esc(ph.code || "")}</span></p>` : ""}
+    <p class="muted small">${t("i.remote.tv.hint")}</p>
     <h4>${t("i.remote.controllers.title")}</h4>
     <p class="small">${ph.vigem ? `✅ ${t("i.remote.vigem.ok")}` : `❌ ${esc(ph.vigem_error)} — <a href="#" data-open="https://github.com/nefarius/ViGEmBus/releases">${t("i.remote.vigem.download")}</a>`}<br>
       ${ph.dsu ? `✅ ${t("i.remote.dsu.ok")}` : `❌ ${esc(ph.dsu_error || t("i.remote.dsu.inactive"))}`}</p>

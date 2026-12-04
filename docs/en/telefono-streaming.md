@@ -231,6 +231,38 @@ streaming box (Nvidia Shield, Apple TV 4K, Google TV Streamer) rather than a bui
 - **Phone or iPad**: use Moonlight's on-screen controls or a paired Bluetooth controller.
 - **Phone as controller** for a game displayed on your TV or monitor: using the phone web app detailed above.
 
+## TV App (LG and Samsung)
+
+On an LG (webOS) or Samsung (Tizen) TV, the **Pozzo Launcher** app shows your library like a console: browse with the
+remote's arrows, open a game with **OK** and start or close it on the PC. To see the game on the TV use Moonlight (see
+above) or connect the PC to the TV with an HDMI cable.
+
+**On the PC**: Settings › Phone, turn on the phone app and then **TV app**. The address to type on the TV (for
+example `192.168.1.10:8767`) and the 6-digit code appear.
+
+**On the TV**: open Pozzo Launcher, type the PC's address and press **Connect**; the first time, enter the code with
+the number keys or the on-screen keypad. After that, just press **Connect**. **Back** from the library returns to the
+PC choice; from there it closes the app.
+
+The interface comes from the PC: when you update Pozzo, the TV updates too, with nothing to reinstall.
+
+**Security.** TVs can't install the PC's certificate, so the TV uses a separate port (the phone's + 1) **without
+encryption**, only on the home network and only if you turn it on. That's why it can do much less than the phone:
+browse the library, see the covers, start and close games. No controller, files, downloads or settings; its access
+doesn't work on the phone server. The TV shows up among paired devices, where you can revoke it.
+
+**Installing the app on the TV.** It isn't in the LG or Samsung stores: it installs in developer mode.
+
+- Prepare the folders with `python tv/build.py` (from source): it creates `dist/tv/webos` and `dist/tv/tizen`, and
+  the packages if it finds the tools.
+- **LG**: install the *Developer Mode* app from the LG Content Store and turn it on; on the PC, with the
+  [webOS CLI](https://webostv.developer.lge.com/develop/tools/cli-installation), `ares-setup-device` to add the TV,
+  then `ares-install dist/tv/io.github.pozzo.tv_<version>_all.ipk`.
+- **Samsung**: turn on the TV's developer mode (in *Apps*, type `12345` and enter the PC's IP); with
+  [Tizen Studio](https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/installing-tv-sdk.html)
+  create a Samsung certificate profile, then `POZZO_TIZEN_PROFILE=<profile> python tv/build.py` and
+  `tizen install -n dist/tv/<pacchetto>.wgt -t <tv>`.
+
 ## Shared Library for Family and Friends
 
 You can let family and friends browse, download and play in the browser part of your library, with another Pozzo or from

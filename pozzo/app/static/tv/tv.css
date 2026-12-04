@@ -1,0 +1,54 @@
+/* Pozzo Launcher - TV (LG webOS, Samsung Tizen). Si legge da 3 metri: testo grande, fuoco ben visibile.
+   Niente aspect-ratio, gap sui flex, :focus-visible: i browser delle TV del 2019-2021 non li hanno. */
+:root { --bg: #0f1117; --card: #1a1d26; --text: #eef0f5; --muted: #9aa1b2; --accent: #4aa3ff; --bad: #ff6b6b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font: 28px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.err { color: var(--bad); min-height: 1.4em; }
+.f { outline: none; transition: transform .12s, box-shadow .12s; }
+.f.on { box-shadow: 0 0 0 6px var(--accent); transform: scale(1.06); z-index: 2; position: relative; }
+
+/* abbinamento */
+#pair { display: flex; align-items: center; justify-content: center; height: 100%; }
+.pair-box { text-align: center; width: 900px; }
+.logo { font-size: 96px; color: var(--accent); }
+h1 { font-size: 56px; margin: 0 0 16px; }
+.code { font: 700 96px/1 ui-monospace, monospace; letter-spacing: 24px; margin: 36px 0; }
+.pad { display: grid; grid-template-columns: repeat(3, 160px); grid-gap: 18px; justify-content: center; }
+.pad button { height: 96px; font-size: 40px; }
+
+button { font: inherit; color: var(--text); background: var(--card); border: 0; border-radius: 14px; padding: 18px 34px; }
+button.primary { background: var(--accent); color: #06121f; font-weight: 700; }
+
+/* libreria */
+#lib { height: 100%; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 36px 72px 12px; }
+#tabs button { margin-right: 18px; background: transparent; color: var(--muted); font-size: 34px; }
+#tabs button.sel { color: var(--text); background: var(--card); }
+#run { display: flex; align-items: center; background: var(--card); border-radius: 14px; padding: 8px 8px 8px 24px; }
+#run b { margin: 0 24px 0 12px; max-width: 520px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dot { width: 16px; height: 16px; border-radius: 50%; background: #3ddc84; }
+#grid { flex: 1; overflow: hidden; padding: 24px 72px 72px; display: grid; grid-template-columns: repeat(6, 1fr); grid-gap: 36px 32px;
+  align-content: start; }
+#empty { padding: 0 72px; }
+.card { border-radius: 14px; background: var(--card); }
+.cv { position: relative; padding-top: 140%; border-radius: 14px; overflow: hidden; background: hsl(var(--h, 220), 30%, 22%); }
+.cv img, .cv .ph { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.cv img { object-fit: cover; }
+.cv .ph { display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-weight: 700; }
+.card .t { padding: 10px 6px 4px; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.7); border-radius: 8px; padding: 2px 10px; font-size: 18px; }
+
+/* dettaglio */
+#detail { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(8,10,14,.94); display: flex; align-items: center; padding: 0 140px; }
+#detail .cv { width: 420px; padding-top: 0; height: 588px; flex: none; margin-right: 80px; }
+#detail h2 { font-size: 64px; margin: 0 0 12px; }
+#detail p { margin: 0 0 18px; }
+#detail button { margin: 24px 24px 0 0; font-size: 34px; }
+#detail .hint { font-size: 22px; max-width: 900px; margin-top: 40px; }
+
+#toast { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); background: var(--card); padding: 18px 36px;
+  border-radius: 14px; font-size: 28px; }
+#toast.err { color: var(--bad); }

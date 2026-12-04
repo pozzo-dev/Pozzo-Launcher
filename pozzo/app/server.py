@@ -233,6 +233,8 @@ def create_app(cfg) -> FastAPI:
     from ..remote import phone as PH
     phone_hub = PH.PhoneHub(cfg, C.save_settings)
     PH.register(app, phone_hub, STATIC)
+    from ..remote import tv as TV
+    TV.register(app, phone_hub, STATIC)  # app per le TV (server in chiaro acceso da Impostazioni › Telefono)
     app.state.phone_hub = phone_hub  # per i test (vibrazioni verso il telefono)
     app.state.launcher = launcher  # per i test (avvio dei giochi DS/3DS con il telefono)
 

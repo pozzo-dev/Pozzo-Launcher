@@ -255,6 +255,39 @@ Google TV Streamer) al posto dell'app della TV, che decodifica molto più in fre
 - **Telefono o iPad**: tasti a schermo di Moonlight o un controller Bluetooth.
 - **Telefono come controller** di un gioco mostrato sulla TV o sul monitor: con l'app del telefono descritta sopra.
 
+## App per la TV (LG e Samsung)
+
+Sulla TV LG (webOS) o Samsung (Tizen) l'app **Pozzo Launcher** mostra la libreria come una console: la sfogli con le
+frecce del telecomando, apri un gioco con **OK** e lo avvii o lo chiudi sul PC. Per vedere il gioco sulla TV usa
+Moonlight (sezione sopra) oppure collega il PC alla TV con un cavo HDMI.
+
+**Sul PC**: Impostazioni › Telefono, attiva l'app per il telefono e poi **App per la TV**. Compaiono l'indirizzo da
+scrivere sulla TV (per esempio `192.168.1.10:8767`) e il codice di 6 cifre.
+
+**Sulla TV**: apri Pozzo Launcher, scrivi l'indirizzo del PC e premi **Connetti**; alla prima volta inserisci il codice
+con i tasti numerici o con il tastierino sullo schermo. Le volte dopo basta premere **Connetti**. **Indietro** dalla
+libreria torna alla scelta del PC; da lì chiude l'app.
+
+L'interfaccia arriva dal PC: quando aggiorni Pozzo si aggiorna anche la TV, senza reinstallare nulla.
+
+**Sicurezza.** Le TV non permettono di installare il certificato del PC, quindi la TV usa una porta a parte (quella del
+telefono + 1) **in chiaro**, solo sulla rete di casa e solo se la attivi. Per questo può fare molto meno del telefono:
+sfogliare la libreria, vedere le copertine, avviare e chiudere i giochi. Niente controller, file, download o
+impostazioni; il suo accesso non vale sul server del telefono. La TV compare tra i dispositivi abbinati, da cui la
+revochi.
+
+**Installare l'app sulla TV.** Non è negli store LG e Samsung: si installa in modalità sviluppatore.
+
+- Prepara le cartelle con `python tv/build.py` (dai sorgenti): crea `dist/tv/webos` e `dist/tv/tizen`, e i pacchetti
+  se trova gli strumenti.
+- **LG**: installa sulla TV l'app *Developer Mode* dal LG Content Store e attivala; sul PC, con la
+  [webOS CLI](https://webostv.developer.lge.com/develop/tools/cli-installation), `ares-setup-device` per aggiungere la
+  TV, poi `ares-install dist/tv/io.github.pozzo.tv_<versione>_all.ipk`.
+- **Samsung**: attiva la modalità sviluppatore della TV (in *App*, digita `12345` e inserisci l'IP del PC); con
+  [Tizen Studio](https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/installing-tv-sdk.html)
+  crea un profilo di certificati Samsung, poi `POZZO_TIZEN_PROFILE=<profilo> python tv/build.py` e
+  `tizen install -n dist/tv/<pacchetto>.wgt -t <tv>`.
+
 ## Libreria condivisa per famiglia e amici
 
 Puoi lasciare che famiglia e amici sfoglino, scarichino e giochino nel browser una parte della tua libreria, con un altro

@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Pozzo Launcher</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1117; color: #eef0f5; overflow: hidden;
+    font: 30px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+  .logo { font-size: 110px; color: #4aa3ff; }
+  h1 { font-size: 60px; margin: 0 0 12px; }
+  p { color: #9aa1b2; max-width: 1100px; margin: 0 0 32px; }
+  input { font: 48px ui-monospace, monospace; width: 760px; padding: 18px 24px; border-radius: 14px; border: 4px solid #2a2f3c;
+    background: #1a1d26; color: #eef0f5; text-align: center; }
+  button { font: 700 36px system-ui, sans-serif; margin-top: 36px; padding: 20px 60px; border: 0; border-radius: 14px;
+    background: #4aa3ff; color: #06121f; }
+  .on { outline: none; box-shadow: 0 0 0 6px #4aa3ff; border-color: #4aa3ff; }
+  button.on { box-shadow: 0 0 0 6px #eef0f5; }
+  #err { color: #ff6b6b; min-height: 1.4em; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">◆</div>
+  <h1>Pozzo Launcher</h1>
+  <p id="hint"></p>
+  <input id="addr" placeholder="192.168.1.10:8767" autocomplete="off" spellcheck="false">
+  <button id="go"></button>
+  <div id="err"></div>
+</main>
+<script src="shell.js"></script>
+</body>
+</html>

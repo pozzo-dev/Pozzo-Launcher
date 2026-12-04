@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Pozzo Launcher</title>
+<link rel="stylesheet" href="/tv/static/tv.css">
+</head>
+<body>
+<!-- abbinamento: il codice si scrive con i tasti numerici o con il tastierino a schermo (telecomandi senza numeri) -->
+<section id="pair" hidden>
+  <div class="pair-box">
+    <div class="logo">◆</div>
+    <h1 data-i18n="k.tv.pairTitle">Abbina questa TV</h1>
+    <p class="muted" data-i18n="k.tv.pairHint">Sul PC apri Impostazioni › Telefono, attiva «App per la TV» e scrivi qui il codice di 6 cifre.</p>
+    <div id="pair-code" class="code">______</div>
+    <div class="pad" id="pair-pad"></div>
+    <p class="err" id="pair-err"></p>
+  </div>
+</section>
+
+<section id="lib" hidden>
+  <header>
+    <nav id="tabs"></nav>
+    <div id="run" hidden></div>
+  </header>
+  <div id="grid"></div>
+  <p id="empty" class="muted" hidden data-i18n="k.tv.empty">Nessun gioco qui.</p>
+</section>
+
+<div id="detail" hidden></div>
+<div id="toast" hidden></div>
+<script src="/tv/static/tv.js"></script>
+</body>
+</html>

@@ -665,6 +665,7 @@ function bind() {
   $("#settings-body").addEventListener("change", async (e) => {
     const t = e.target;
     if (t.id === "ph-mouse") phoneSet({ mouse: t.checked });
+    if (t.id === "ph-tv") phoneSet({ tv: t.checked });
     if (t.id === "ph-ca-ok") phoneSet({ ca_installed: t.checked });
     if (t.id === "ph-touch") phoneSet({ touchscreen: t.checked });
     else if (t.id === "ph-public") phoneSet({ public_url: t.value });

@@ -146,12 +146,12 @@ def _header(scope, name: bytes) -> str:
     return next((v.decode("latin-1") for k, v in scope.get("headers", []) if k == name), "")
 
 
-def _cookie(scope) -> str | None:
+def _cookie(scope, cookie: str = COOKIE) -> str | None:
     for k, v in scope.get("headers", []):
         if k == b"cookie":
             for part in v.decode("latin-1").split(";"):
                 name, _, val = part.strip().partition("=")
-                if name == COOKIE:
+                if name == cookie:
                     return val
     return None
 
@@ -185,6 +185,8 @@ class PhoneGate:
         if not dev:
             return await self._deny(scope, receive, send, 401, "Telefono non abbinato")
         kind = dev.get("kind")
+        if kind == "tv":  # il token della TV viaggia in chiaro (remote/tv.py): qui non vale
+            return await self._deny(scope, receive, send, 403, "Funzione non disponibile da questo dispositivo")
         rules = (_PC_ALLOWED if kind == "pc" else _GUEST_ALLOWED if kind == "guest" else _LIB_ALLOWED if kind == "lib"
                  else _ALLOWED)
         if not any(m == method and r.match(path) for m, r in rules):
@@ -240,6 +242,7 @@ class PhoneHub:
         self.error = ""
         self.dsu = None
         self.dsu_error = ""
+        self.tv = None  # remote/tv.TvServer, se l'app per la TV e' attiva
         self.lock = threading.Lock()
         self.devlock = threading.RLock()  # lista dispositivi: lettura e salvataggio in un colpo solo (revoca, abbinamento, ultimo accesso)
         self.slots: dict[int, dict] = {}  # slot -> {"cid", "device", "pad", "motion", "name", "rumble", "mouse"}
@@ -259,7 +262,7 @@ class PhoneHub:
         # public_url: indirizzo pubblico del PC (tunnel) per il link d'invito dell'ospite a distanza
         # video_addr: indirizzo da scrivere in Moonlight (per esempio quello di Tailscale) mostrato all'ospite
         return {"enabled": False, "port": PORT, "devices": [], "mouse": False, "mic_device": "", "touchscreen": True,
-                "screen_idle": 30, "public_url": "", "video_addr": "", "ca_installed": False,
+                "screen_idle": 30, "public_url": "", "video_addr": "", "ca_installed": False, "tv": False,
                 **(self.cfg.app.get("phone") or {})}
 
     def _save(self, **kw):
@@ -312,8 +315,9 @@ class PhoneHub:
             self.fails = 0
             return self.code
 
-    def pair(self, code: str, name: str, kind: str = "phone") -> str:
-        """Ritorna il token del nuovo telefono; ValueError se il codice e' sbagliato o scaduto."""
+    def pair(self, code: str, name: str, kind: str = "phone", as_kind: str | None = None) -> str:
+        """Ritorna il token del nuovo telefono; ValueError se il codice e' sbagliato o scaduto.
+        as_kind: tipo del dispositivo creato, se diverso da quello del codice (la TV usa il codice dei telefoni)."""
         with self.lock:
             if not self.code or time.time() > self.code_until or self.fails >= MAX_FAILS:
                 raise ValueError("Codice scaduto: generane uno nuovo dal PC (Impostazioni › Telefono)")
@@ -321,7 +325,7 @@ class PhoneHub:
                 self.fails += 1  # un codice da telefono non abbina un PC e viceversa
                 raise ValueError("Codice sbagliato")
             self.code = None  # un codice vale una volta sola
-        return self.issue(name or "Telefono", kind)
+        return self.issue(name or "Telefono", as_kind or kind)
 
     def issue(self, name: str, kind: str = "phone") -> str:
         """Nuovo dispositivo con il suo token (senza codice: lo usa chi ha gia' verificato l'altro, es. il PC che abbina)."""
@@ -486,9 +490,23 @@ class PhoneHub:
             self.server = None
             return False
         self.start_dsu()
+        if self.conf.get("tv"):
+            self.start_tv(app)
         return True
 
+    def start_tv(self, app):
+        """Server in chiaro per l'app della TV (remote/tv.py), accanto a quello HTTPS."""
+        from .tv import TvServer
+        if not self.tv:
+            self.tv = TvServer(self)
+        self.tv.start(app)
+
+    def stop_tv(self):
+        if self.tv:
+            self.tv.stop()
+
     def stop(self):
+        self.stop_tv()
         if self.server:
             self.server.should_exit = True
             self.server = None
@@ -691,6 +709,12 @@ class PhoneHub:
         c["rumble"](255, 255)
         threading.Timer(0.7, stop).start()
 
+    def tv_status(self) -> dict:
+        from .certs import lan_ips
+        port = self.conf["port"] + 1
+        return {"tv": bool(self.conf.get("tv")), "tv_running": bool(self.tv and self.tv.running()),
+                "tv_error": self.tv.error if self.tv else "", "tv_addr": [f"{ip}:{port}" for ip in lan_ips()]}
+
     def exposure(self) -> list[str]:
         """Motivi per cui il server telefono e' raggiungibile oltre la LAN privata (vuoto = solo rete di casa).
         Il bind 0.0.0.0 da solo e' il caso normale (LAN): conta solo cio' che lo apre a internet."""
@@ -719,7 +743,7 @@ class PhoneHub:
                 "guests": [d for d in self.devices() if d.get("kind") == "guest"],
                 "public_url": self.conf.get("public_url", ""), "video_addr": self.conf.get("video_addr", ""),
                 "invite": self.invite(), "ca_url": self.ca_url(), "ca_installed": bool(self.conf.get("ca_installed")),
-                "vigem": ok, "vigem_error": err,
+                "vigem": ok, "vigem_error": err, **self.tv_status(),
                 "dsu": bool(self.dsu), "dsu_error": self.dsu_error, "mouse": bool(self.conf.get("mouse")),
                 "touchscreen": bool(self.conf.get("touchscreen")),
                 "screen_idle": int(self.conf.get("screen_idle") or 30),
@@ -1100,6 +1124,12 @@ def register(app, hub: PhoneHub, static_dir: Path):
             hub._save(public_url=str(body["public_url"] or "").strip().rstrip("/")[:120])
         if "video_addr" in body:
             hub._save(video_addr=str(body["video_addr"] or "").strip()[:64])
+        if "tv" in body:
+            hub._save(tv=bool(body["tv"]))
+            if not body["tv"]:
+                hub.stop_tv()
+            elif hub.running():
+                hub.start_tv(app)
         if "enabled" in body:
             on = bool(body["enabled"])
             hub._save(enabled=on)
