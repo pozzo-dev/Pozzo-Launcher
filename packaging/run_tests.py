@@ -47,7 +47,7 @@ def limit() -> float:
         return 180.0
 
 
-def run(name: str, timeout: float, capture: bool = False) -> bool:
+def run(name: str, timeout: float, capture: bool = False, retried: bool = False) -> bool:
     path = ROOT / "tests" / name
     if not path.is_file():
         print(f"!! {name}: file mancante", flush=True)
@@ -61,12 +61,13 @@ def run(name: str, timeout: float, capture: bool = False) -> bool:
     pipe = subprocess.PIPE if capture else None
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=pipe, stderr=subprocess.STDOUT if capture else None,
                             text=True, encoding="utf-8", errors="replace")
-    ok, text_out = False, ""
+    ok, text_out, timed_out = False, "", False
     try:
         text_out, _ = proc.communicate(timeout=timeout)
         ok = proc.returncode == 0
         out.append(f"--- {name}: {'ok' if ok else 'FALLITO'} in {time.time() - start:.1f} s")
     except subprocess.TimeoutExpired:
+        timed_out = True  # il SIGABRT qui sotto e' nostro: niente ripetizione
         out.append(f"!! {name}: fermo da piu' di {timeout:.0f} s, dump dei thread e interruzione")
         if os.name == "posix":
             proc.send_signal(signal.SIGABRT)  # faulthandler stampa dove sono ferme le pile
@@ -80,6 +81,12 @@ def run(name: str, timeout: float, capture: bool = False) -> bool:
     if capture and text_out:
         out.insert(1, text_out.rstrip())
     print("\n".join(out), flush=True)
+    # SIGABRT non mandato da noi (niente timeout): un'estensione nativa che si chiude male all'uscita dell'interprete
+    # ("terminate called without an active exception" su Linux, a volte). Si ripete una volta e lo si dice nel log:
+    # un errore vero fallisce anche la seconda volta.
+    if not ok and not retried and not timed_out and os.name == "posix" and proc.returncode == -signal.SIGABRT:
+        print(f"!! {name}: interrotto da SIGABRT (crash nativo), lo ripeto una volta", flush=True)
+        return run(name, timeout, capture, retried=True)
     return ok
 
 

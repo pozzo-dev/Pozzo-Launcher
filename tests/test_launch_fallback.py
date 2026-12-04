@@ -68,7 +68,8 @@ def test_due_crash_poi_fallback_e_reset(env, tmp):
     assert ln.state["status"] == "finished"  # un solo crash: nessuna proposta
     _run(ln, rom)
     st = ln.state
-    assert st["status"] == "error" and st["crash"]["code"] == 1 and "boom" in st["crash"]["log"]
+    # con lo stato e lo storico nel messaggio: se fallisce in CI si vede la durata (oltre QUICK_CRASH_S non e' un crash)
+    assert st["status"] == "error" and st["crash"]["code"] == 1 and "boom" in st["crash"]["log"], (st, L._crash_load(cfg))
     assert st["fallback"] == {"kind": "core", "id": "retroarch:gpsp", "label": "core gpsp"}
     assert L.last_crash(cfg, "gba/x")["code"] == 1
     code.write_text("0")  # uscita riuscita: azzera

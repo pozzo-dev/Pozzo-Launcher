@@ -253,7 +253,6 @@ def register(app, cfg, lib, launcher, start_store_job):
     def api_port_versions(slug: str):
         """Release installabili (con note) e versioni precedenti tenute per tornare indietro."""
         m = _port_or_404(slug)
-        from ..cache import Cache
         rels = []
         if m.get("repository"):
             try:
