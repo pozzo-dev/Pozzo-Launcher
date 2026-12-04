@@ -31,7 +31,7 @@ function setDetailInert(on) {
   for (const id of ["experience-bar", "sidebar", "main"]) document.getElementById(id)?.toggleAttribute("inert", on);
 }
 
-function presentDetail() {
+function presentDetail(keep = false) {
   const detail = $("#detail");
   const mode = ["panel", "page", "modal"].includes(GS.experience?.detail) ? GS.experience.detail : "panel";
   detail.dataset.presentation = mode;
@@ -49,6 +49,7 @@ function presentDetail() {
     detail.removeAttribute("aria-modal");
     delete document.documentElement.dataset.detailModal;
   }
+  if (keep) return;  // scheda solo aggiornata: chi la sta leggendo resta dov'era
   if (mode !== "panel") $("#detail-close").focus();
   detail.scrollTop = 0;
 }
@@ -164,6 +165,7 @@ function buildStructuredModal(d, ctx, layout) {
     `<button class="btn" id="d-media" title="${t("f.media.title")}">🖼 ${t("f.media.label")}</button>`,
     !online ? `<button class="btn" id="d-shortcut" title="${t("f.shortcut.title")}">🖥 ${t("f.shortcut.label")}</button>` : "",
     `<button class="btn" id="d-hide">${u.hidden ? t("f.btn.show") : t("f.btn.hide")}</button>`,
+    d.store === "manual" ? `<button class="btn" id="d-manual-ren">✏ ${t("f.btn.rename")}</button>` : "",
     d.store === "manual" ? `<button class="btn" id="d-manual-del">🗑 ${t("f.btn.remove")}</button>` : "",
     ...actions.map((a) => `<button class="btn" data-ga="${esc(a.id)}">${esc((a.icon ? a.icon + " " : "") + a.label)}</button>`),
   ].filter(Boolean);
@@ -284,7 +286,7 @@ function buildStructuredModal(d, ctx, layout) {
   </div>`;
 }
 
-async function openDetail(id) {
+async function openDetail(id, refresh = false) {
   const my = ++S.openSeq; // un fetch lento non deve sovrascrivere il gioco aperto dopo
   if (!S.detail) S.detailFocus = document.activeElement;
   S.selected = id;
@@ -363,6 +365,7 @@ async function openDetail(id) {
       ${!pc || (d.installed && d.files.length) ? `<button class="btn" id="d-folder">📁 ${t("f.btn.folder")}</button>` : ""}
       <button class="btn" id="d-hide">${u.hidden ? t("f.btn.show") : t("f.btn.hide")}</button>
       ${!pc && d.files && d.files.length ? `<button class="btn" id="d-match" title="${t("f.match.title")}">🔎 ${t("f.match.button")}</button>` : ""}
+      ${d.store === "manual" ? `<button class="btn" id="d-manual-ren">✏ ${t("f.btn.rename")}</button>` : ""}
       ${d.store === "manual" ? `<button class="btn" id="d-manual-del">🗑 ${t("f.btn.remove")}</button>` : ""}
       ${d.store === "ports" ? `<button class="btn" data-port="${esc(d.key.split(":").slice(1).join(":"))}">🕹 ${t("f.btn.manage_port")}</button>` : ""}
       ${(d.ports || []).map((p) => `<button class="btn" data-port="${esc(p.slug)}" title="${t("f.port.native_title", {name: esc(p.name)})}">🕹 ${t("f.port.available")}</button>`).join("")}
@@ -423,9 +426,11 @@ async function openDetail(id) {
       ${Object.keys(d.sources).length ? `<br>${t("f.files.sources")}: ${esc([...new Set(Object.values(d.sources))].join(", "))}` : ""}</div>`;
   const wasOpen = $("#detail").classList.contains("open"); // già aperta (cambio gioco/riapertura): niente volo
   await coverTransition(wasOpen ? null : tileCover(id), () => {
+    const top = $("#detail").scrollTop;
     $("#detail-body").innerHTML = bodyHtml;
     if (modalLayout !== "classic") wireModalInteractions($("#detail-body"));
-    presentDetail();
+    presentDetail(refresh);
+    if (refresh) $("#detail").scrollTop = top;
   }, () => $("#detail .d-cover"));
   if (my !== S.openSeq) return;
   window.dispatchEvent(new CustomEvent("pozzo:detail-open", { detail: d }));
@@ -944,7 +949,7 @@ async function setFlag(field, value) {
   g.grp[field] = field === "status" ? value || "" : value ? 1 : 0;
   renderSidebar();
   refreshGrid(true);
-  if (S.detail?.id === d.id) openDetail(d.id); // solo se il pannello mostra ancora questo gioco
+  if (S.detail?.id === d.id) openDetail(d.id, true); // solo se il pannello mostra ancora questo gioco
 }
 
 /* ------------------------------------------------------------------ gioco scaricato ed estratto

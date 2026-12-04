@@ -115,11 +115,19 @@ def exe_icon(exe: Path, out: Path, size: int = 256) -> Path | None:
         u32.DestroyIcon(hicon)
 
 
+def no_console(target: str) -> str:
+    """Su Windows l'eseguibile senza console: PozzoLauncher.exe al posto di pozzo-cli.exe, pythonw al posto di python."""
+    p = Path(target)
+    alt = {"pozzo-cli.exe": "PozzoLauncher.exe", "python.exe": "pythonw.exe"}.get(p.name.lower())
+    return str(p.with_name(alt)) if alt and p.with_name(alt).is_file() else target
+
+
 def create(title: str, base_cmd: str, workdir: str, key: str, icon: str | None) -> Path:
     """Crea (o sostituisce) il collegamento sul desktop e ne restituisce il percorso."""
     target, args = split_cmd(base_cmd)
     if sys.platform != "win32":
         return _create_posix(title, target, args, workdir, key, icon)
+    target = no_console(target)  # niente finestra del terminale aprendo il collegamento
     lnk = desktop_dir() / f"{file_name(title)}.lnk"
     # valori passati come variabili d'ambiente: nessun titolo o percorso finisce dentro il codice PowerShell
     env = {**os.environ, "GS_LNK": str(lnk), "GS_TARGET": target, "GS_ARGS": f'{args} play --key "{key}"'.strip(),

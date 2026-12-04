@@ -1,5 +1,23 @@
 # Changelog
 
+## Non rilasciato
+
+### Aggiunto
+
+- **Port e app**: catalogo dei recomp e port N64/SNES (lista curata derivata da Fulton, MIT, unita a Quiver senza doppioni) e cataloghi tuoi in `Ports\catalogs`; le versioni precedenti restano sul disco (ultime 3) e si torna indietro con i salvataggi di adesso; si può installare e bloccare una versione scelta, decidere l'aggiornamento automatico per singolo port e leggere le novità della versione; token facoltativi per GitLab e Codeberg/Forgejo.
+- **Port e app**: le ROM N64 `.v64` e `.n64` valgono come la `.z64` richiesta (la copia viene convertita), la ROM si può scegliere da file (sempre controllata con l'hash), la ROM della libreria mostra se il dump è verificato; per i recomp che chiedono la ROM nel menu c'è «Copia percorso» con le istruzioni del primo avvio.
+- **Giochi aggiunti a mano**: «Rinomina» dalla scheda e dal menu del gioco; copertina e dati si cercano di nuovo col nome nuovo e la ricerca compare nella pagina Attività con quello che è stato trovato o manca.
+- **Filtri e ordinamento**: Port e app, Giochi gratis, Obiettivi sbloccati e Migliori giochi hanno la stessa barra della libreria (ricerca, Filtra con Azzera, Ordina, conteggio) al posto dei pulsanti sparsi; Giochi gratis si ordina anche per scadenza e valore.
+- **Profilo di avvio**: più app abbinate al gioco (una per riga), chiuse insieme alle finestre che hanno aperto quando il gioco finisce.
+- **Port e app**: altre voci da awesome-decomp-games (CC0) che non sono in Quiver né nella lista curata, solo con una release per Windows.
+
+### Corretto
+
+- **Port e app**: il catalogo non si caricava più (l'API di Quiver rifiuta il cursore vuoto); ora si scarica in sottofondo, con l'avanzamento nella pagina Attività e le voci che compaiono man mano al primo download.
+- **Giochi aggiunti a mano**: «Rimuovi dalla libreria» dal menu del gioco rispondeva «Not Found»; il titolo proposto viene dal nome del prodotto scritto nell'exe o dalla cartella, così copertina e dati si trovano (es. RiftApart.exe → Ratchet & Clank: Rift Apart).
+- **Scheda del gioco**: si aggiorna da sola dopo ogni modifica (rinomina, stato, copertina, dati arrivati dopo) senza perdere la posizione.
+- **Collegamenti sul desktop**: si aprono senza la finestra del terminale.
+
 ## 0.21.3 (2026-11-28)
 ### Migliorato
 

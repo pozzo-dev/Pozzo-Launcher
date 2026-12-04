@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse
 
 from ... import i18n as I, platforms as P
 from ..assets import STATIC, _asset_version
+from .. import ports_api
 
 
 MAX_SUBTASKS = 12  # le righe arrivano anche al telefono: niente elenchi lunghi
@@ -73,6 +74,8 @@ def build_router(ctx) -> APIRouter:
             row("top", I.tr("s.activity.top"), job["top"].state()),
             row("collart", I.tr("s.activity.collart"), job["collart"].state()),
             row("bulk", I.tr("s.activity.bulk"), bulk_job),
+            row("manual", I.tr("s.activity.manual"), ctx.manual_job),
+            row("portcat", I.tr("s.activity.portsCatalog"), ports_api.CATALOG_JOB),
         ]
         if state["building"]:
             rows.append({"id": "build", "name": I.tr("s.activity.library"), "kind": "build", "status": "running",

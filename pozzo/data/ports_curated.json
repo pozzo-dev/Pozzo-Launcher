@@ -1,0 +1,1373 @@
+{
+ "_license": "Voci derivate da Fulton (https://github.com/TriwindBryan/fulton, catalog/games.json), MIT License, Copyright (c) 2026 TriwindBryan. Convertite per Pozzo Launcher.",
+ "version": 1,
+ "items": [
+  {
+   "slug": "pozzo-soh",
+   "name": "Ship of Harkinian",
+   "projectName": "Ship of Harkinian",
+   "description": "A full PC port built on the Ocarina of Time decompilation, with widescreen, high frame rates, an extensive enhancements menu and a randomizer.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Harbour Masters"
+   },
+   "games": [
+    {
+     "title": "The Legend of Zelda: Ocarina of Time"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "soh",
+    "preferredExecutables": {
+     "windows": [
+      "soh.exe"
+     ]
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM The Legend of Zelda: Ocarina of Time",
+      "destination": "soh.z64",
+      "extensions": [
+       "z64"
+      ],
+      "accepted": [],
+      "headers": [
+       "THE LEGEND OF ZELDA",
+       "ZELDA MASTER QUEST"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "HarbourMasters/Shipwright"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "beside-exe",
+    "reveal": false,
+    "first_run": "On first launch the game finds your ROM and extracts its assets. Answer Yes to the extraction prompt, and No to the Master Quest prompt unless you have that disc.",
+    "headers": [
+     "THE LEGEND OF ZELDA",
+     "ZELDA MASTER QUEST"
+    ],
+    "saves": [],
+    "site": "https://www.shipofharkinian.com"
+   },
+   "quiver": "thelegendofzeldaocarinaoftime-shipofharkinian"
+  },
+  {
+   "slug": "pozzo-2ship",
+   "name": "2 Ship 2 Harkinian",
+   "projectName": "2 Ship 2 Harkinian",
+   "description": "Majora's Mask rebuilt for PC from the decompilation: high frame rates, widescreen, modern controls and a deep settings menu.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Harbour Masters"
+   },
+   "games": [
+    {
+     "title": "The Legend of Zelda: Majora's Mask"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "2ship",
+    "preferredExecutables": {
+     "windows": [
+      "2ship.exe"
+     ]
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM USA",
+      "destination": "2ship.z64",
+      "extensions": [
+       "z64"
+      ],
+      "accepted": [],
+      "headers": [
+       "ZELDA MAJORA'S MASK"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "HarbourMasters/2ship2harkinian"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "beside-exe",
+    "reveal": false,
+    "first_run": "On first launch the game finds your ROM and extracts its assets (one time only).",
+    "headers": [
+     "ZELDA MAJORA'S MASK"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "2ship2harkinian"
+  },
+  {
+   "slug": "pozzo-zelda64recomp",
+   "name": "Zelda 64: Recompiled",
+   "projectName": "Zelda 64: Recompiled",
+   "description": "Majora's Mask statically recompiled to native code, with ray-traced-style RT64 rendering, ultrawide support, high frame rates and a mod menu.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Wiseguy & the Zelda64Recomp team"
+   },
+   "games": [
+    {
+     "title": "The Legend of Zelda: Majora's Mask"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "zelda64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "Zelda64Recomp/Zelda64Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's main menu. Your ROM's path is on the clipboard: paste it into the file box with Ctrl+V.",
+    "headers": [
+     "ZELDA MAJORA'S MASK"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "thelegendofzeldamajorasmaskandocarinaoftime-zelda64recompiled"
+  },
+  {
+   "slug": "pozzo-ghostship",
+   "name": "Ghostship",
+   "projectName": "Ghostship",
+   "description": "Harbour Masters' take on Super Mario 64: the decompiled game on their libultraship engine, with enhancements and mod support.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Harbour Masters"
+   },
+   "games": [
+    {
+     "title": "Super Mario 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "ghostship",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM USA",
+      "destination": "ghostship.z64",
+      "extensions": [
+       "z64"
+      ],
+      "accepted": [],
+      "headers": [
+       "SUPER MARIO 64"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "HarbourMasters/Ghostship"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "beside-exe",
+    "reveal": false,
+    "first_run": "On first launch the game finds your ROM and builds its asset file (one time only).",
+    "headers": [
+     "SUPER MARIO 64"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "supermario64-ghostship"
+  },
+  {
+   "slug": "pozzo-sm64coopdx",
+   "name": "sm64coopdx",
+   "projectName": "sm64coopdx",
+   "description": "Online multiplayer Super Mario 64 for up to 16 players, with Lua mods, custom characters and DynOS model packs.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "coop-deluxe team"
+   },
+   "games": [
+    {
+     "title": "Super Mario 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "sm64coopdx",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "coop-deluxe/sm64coopdx"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "in-app",
+    "reveal": true,
+    "first_run": "When the game asks for your ROM, drag it from the Explorer window we opened onto the game window.",
+    "headers": [
+     "SUPER MARIO 64"
+    ],
+    "saves": [
+     "%APPDATA%/sm64coopdx"
+    ],
+    "site": ""
+   },
+   "quiver": "supermario64-supermario64coopdx"
+  },
+  {
+   "slug": "pozzo-starship",
+   "name": "Starship",
+   "projectName": "Starship",
+   "description": "Star Fox 64 on PC with high frame rates, widescreen and enhancement options, built from the full decompilation.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Harbour Masters"
+   },
+   "games": [
+    {
+     "title": "Star Fox 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "starship",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM Star Fox 64",
+      "destination": "starship.z64",
+      "extensions": [
+       "z64"
+      ],
+      "accepted": [],
+      "headers": [
+       "STARFOX64",
+       "LYLAT WARS"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "HarbourMasters/Starship"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "beside-exe",
+    "reveal": false,
+    "first_run": "On first launch the game finds your ROM and extracts its assets (one time only).",
+    "headers": [
+     "STARFOX64",
+     "LYLAT WARS"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "starfox64-starship"
+  },
+  {
+   "slug": "pozzo-sf64recomp",
+   "name": "Starfox 64: Recompiled",
+   "projectName": "Starfox 64: Recompiled",
+   "description": "Star Fox 64 statically recompiled with the N64Recomp toolchain and rendered through RT64.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "sonicdcer"
+   },
+   "games": [
+    {
+     "title": "Star Fox 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "sf64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "sonicdcer/Starfox64Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [
+     "STARFOX64"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "starfox64-starfox64recompiled"
+  },
+  {
+   "slug": "pozzo-spaghettikart",
+   "name": "SpaghettiKart",
+   "projectName": "SpaghettiKart",
+   "description": "Mario Kart 64 rebuilt for PC with widescreen, high frame rates, custom tracks and mods.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Harbour Masters"
+   },
+   "games": [
+    {
+     "title": "Mario Kart 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "spaghettikart",
+    "preferredExecutables": {
+     "windows": [
+      "spaghettify.exe"
+     ]
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM USA",
+      "destination": "spaghettikart.z64",
+      "extensions": [
+       "z64"
+      ],
+      "accepted": [
+       {
+        "algo": "sha1",
+        "value": "579C48E211AE952530FFC8738709F078D5DD215E",
+        "label": ""
+       }
+      ],
+      "headers": [
+       "MARIOKART64"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "HarbourMasters/SpaghettiKart"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "beside-exe",
+    "reveal": false,
+    "first_run": "If the game asks for a ROM, pick the copy we placed in its folder, or paste the path from the clipboard.",
+    "headers": [
+     "MARIOKART64"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "mariokart64-spaghettikart"
+  },
+  {
+   "slug": "pozzo-mk64recomp",
+   "name": "Mario Kart 64: Recompiled",
+   "projectName": "Mario Kart 64: Recompiled",
+   "description": "Mario Kart 64 statically recompiled with N64Recomp and RT64 for high frame rates and widescreen.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "sonicdcer"
+   },
+   "games": [
+    {
+     "title": "Mario Kart 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "mk64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "sonicdcer/MarioKart64Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [
+     "MARIOKART64"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "mariokart64-mariokart64recompiled"
+  },
+  {
+   "slug": "pozzo-perfectdark",
+   "name": "Perfect Dark PC port",
+   "projectName": "Perfect Dark PC port",
+   "description": "Rare's shooter running natively with mouse aim, high frame rates, widescreen and up to four local players.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "fgsfds"
+   },
+   "games": [
+    {
+     "title": "Perfect Dark"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "perfectdark",
+    "preferredExecutables": {
+     "windows": [
+      "pd.exe"
+     ]
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM USA",
+      "destination": "data/pd.ntsc-final.z64",
+      "extensions": [
+       "z64"
+      ],
+      "accepted": [],
+      "headers": [
+       "Perfect Dark"
+      ]
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "perfect-dark-pc-port/perfect_dark"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "file",
+    "reveal": false,
+    "first_run": "Your ROM is already in the game's data folder. Just play.",
+    "headers": [
+     "Perfect Dark"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "perfectdark-perfectdarkpcport"
+  },
+  {
+   "slug": "pozzo-banjorecomp",
+   "name": "Banjo: Recompiled",
+   "projectName": "Banjo: Recompiled",
+   "description": "Banjo-Kazooie statically recompiled for PC with RT64 rendering, widescreen and high frame rates.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "BanjoRecomp team"
+   },
+   "games": [
+    {
+     "title": "Banjo-Kazooie"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "banjorecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "BanjoRecomp/BanjoRecomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [
+     "Banjo-Kazooie"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "banjokazooie-banjorecompiled"
+  },
+  {
+   "slug": "pozzo-goemon64recomp",
+   "name": "Goemon 64: Recompiled",
+   "projectName": "Goemon 64: Recompiled",
+   "description": "Konami's adventure statically recompiled for modern PCs with RT64.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "klorfmorf"
+   },
+   "games": [
+    {
+     "title": "Mystical Ninja Starring Goemon"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "goemon64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "klorfmorf/Goemon64Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "mysticalninjastarringgoemon-goemon64recompiled"
+  },
+  {
+   "slug": "pozzo-dinorecomp",
+   "name": "Dinosaur Planet: Recompiled",
+   "projectName": "Dinosaur Planet: Recompiled",
+   "description": "Rare's cancelled N64 adventure, the game that became Star Fox Adventures, recompiled from the leaked late prototype.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Dinosaur Planet Recomp team"
+   },
+   "games": [
+    {
+     "title": "Dinosaur Planet"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "dinorecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "DinosaurPlanetRecomp/dino-recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [
+     "Dinosaur Planet",
+     "DINOSAUR PLANET"
+    ],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "dinosaurplanet-dinosaurplanetrecompiled"
+  },
+  {
+   "slug": "pozzo-dnzhrecomp",
+   "name": "Zero Hour: Recompiled",
+   "projectName": "Zero Hour: Recompiled",
+   "description": "The N64-exclusive third-person Duke game, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "sonicdcer"
+   },
+   "games": [
+    {
+     "title": "Duke Nukem: Zero Hour"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "dnzhrecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "sonicdcer/DNZHRecomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "dukenukemzerohour-dukenukemzerohourrecompiled"
+  },
+  {
+   "slug": "pozzo-mm64recomp",
+   "name": "Mega Man 64: Recompiled",
+   "projectName": "Mega Man 64: Recompiled",
+   "description": "The N64 version of Mega Man Legends, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "MegaMan64Recomp team"
+   },
+   "games": [
+    {
+     "title": "Mega Man 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "mm64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "MegaMan64Recomp/MegaMan64Recompiled"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "megaman64-megaman64recompiled"
+  },
+  {
+   "slug": "pozzo-hm64recomp",
+   "name": "Harvest Moon 64: Recompiled",
+   "projectName": "Harvest Moon 64: Recompiled",
+   "description": "The classic farming sim, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "HarvestMoon64Recomp team"
+   },
+   "games": [
+    {
+     "title": "Harvest Moon 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "hm64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "HarvestMoon64Recomp/HarvestMoon64Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "harvestmoon64-harvestmoon64recompiled"
+  },
+  {
+   "slug": "pozzo-quest64recomp",
+   "name": "Quest 64: Recompiled",
+   "projectName": "Quest 64: Recompiled",
+   "description": "Imagineer's spell-slinging RPG, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Rainchus"
+   },
+   "games": [
+    {
+     "title": "Quest 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "quest64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "Rainchus/Quest64-Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "quest64-quest64recompiled"
+  },
+  {
+   "slug": "pozzo-ctrecomp",
+   "name": "Chameleon Twist: Recompiled",
+   "projectName": "Chameleon Twist: Recompiled",
+   "description": "The tongue-swinging platformer, recompiled from the Japanese release.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "Rainchus"
+   },
+   "games": [
+    {
+     "title": "Chameleon Twist"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "ctrecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "Rainchus/ChameleonTwist1-JP-Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "chameleontwist-chameleontwistrecompiled"
+  },
+  {
+   "slug": "pozzo-bm64recomp",
+   "name": "Bomberman 64: Recompiled",
+   "projectName": "Bomberman 64: Recompiled",
+   "description": "Hudson's 3D Bomberman adventure and battle game, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "RevoSucks"
+   },
+   "games": [
+    {
+     "title": "Bomberman 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "bm64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "RevoSucks/BM64Recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "bomberman64-bomberman64recompiled"
+  },
+  {
+   "slug": "pozzo-bmherorecomp",
+   "name": "Bomberman Hero: Recompiled",
+   "projectName": "Bomberman Hero: Recompiled",
+   "description": "Bomberman's action-platformer outing, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "RevoSucks"
+   },
+   "games": [
+    {
+     "title": "Bomberman Hero"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "bmherorecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "RevoSucks/BMHeroRecomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "bombermanhero-bombermanherorecompiled"
+  },
+  {
+   "slug": "pozzo-drmario64recomp",
+   "name": "Dr. Mario 64: Recompiled Plus",
+   "projectName": "Dr. Mario 64: Recompiled Plus",
+   "description": "The N64 Dr. Mario, recompiled for PC with extras.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "theboy181"
+   },
+   "games": [
+    {
+     "title": "Dr. Mario 64"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "drmario64recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "theboy181/drmario64_recomp_plus"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "drmario64-drmario64recompiledplus"
+  },
+  {
+   "slug": "pozzo-pokestadiumrecomp",
+   "name": "Pokémon Stadium: Recompiled",
+   "projectName": "Pokémon Stadium: Recompiled",
+   "description": "Pokémon Stadium's battles and mini-games, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "mstan"
+   },
+   "games": [
+    {
+     "title": "Pokémon Stadium"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "pokestadiumrecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "mstan/PokemonStadiumRecomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "pokemonstadium-ssanne"
+  },
+  {
+   "slug": "pozzo-sk2recomp",
+   "name": "Snowboard Kids 2: Recompiled",
+   "projectName": "Snowboard Kids 2: Recompiled",
+   "description": "The cult-favourite kart-style snowboard racer, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "cdlewis"
+   },
+   "games": [
+    {
+     "title": "Snowboard Kids 2"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "sk2recomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "cdlewis/snowboardkids2-recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "snowboardkids2-snowboardkids2recompiled"
+  },
+  {
+   "slug": "pozzo-cvlodrecomp",
+   "name": "Legacy of Darkness: Recompiled",
+   "projectName": "Legacy of Darkness: Recompiled",
+   "description": "Konami's expanded N64 Castlevania, recompiled for PC.",
+   "consoles": [
+    "n64"
+   ],
+   "developer": {
+    "name": "fliperama86"
+   },
+   "games": [
+    {
+     "title": "Castlevania: Legacy of Darkness"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "recomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "cvlodrecomp",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [
+     "portable.txt"
+    ],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "fliperama86/cvlod_recomp"
+   },
+   "pozzo": {
+    "kind": "recomp",
+    "setup": "in-app",
+    "reveal": false,
+    "first_run": "Choose \"Select ROM\" in the game's menu, then paste your ROM path with Ctrl+V.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "castlevania-legacy-of-darkness-cvlod-recomp"
+  },
+  {
+   "slug": "pozzo-dusklight",
+   "name": "Dusklight",
+   "projectName": "Dusklight",
+   "description": "A reimplementation of Twilight Princess for PC, built on the decompilation, with options and enhancements.",
+   "consoles": [
+    "gcn"
+   ],
+   "developer": {
+    "name": "Twilit Realm"
+   },
+   "games": [
+    {
+     "title": "The Legend of Zelda: Twilight Princess"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "dusklight",
+    "preferredExecutables": {
+     "windows": []
+    },
+    "filesToAdd": [],
+    "setupFiles": []
+   },
+   "project": {
+    "provider": "github",
+    "repository": "TwilitRealm/dusklight"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "in-app",
+    "reveal": true,
+    "first_run": "When the game asks for your disc image, paste the path from the clipboard or pick it from the Explorer window we opened.",
+    "headers": [],
+    "saves": [],
+    "site": "https://twilitrealm.dev"
+   },
+   "quiver": "thelegendofzeldatwilightprincess-dusklight"
+  },
+  {
+   "slug": "pozzo-zelda3",
+   "name": "zelda3",
+   "projectName": "zelda3",
+   "description": "A C reimplementation of A Link to the Past with widescreen, higher frame rates and quality-of-life options, built from the game's code.",
+   "consoles": [
+    "snes"
+   ],
+   "developer": {
+    "name": "snesrev"
+   },
+   "games": [
+    {
+     "title": "The Legend of Zelda: A Link to the Past"
+    }
+   ],
+   "projectType": "port",
+   "tags": [
+    "decomp"
+   ],
+   "supportedOS": [
+    "windows"
+   ],
+   "launcher": {
+    "folderName": "zelda3",
+    "preferredExecutables": {
+     "windows": [
+      "zelda3.exe"
+     ]
+    },
+    "filesToAdd": [],
+    "setupFiles": [
+     {
+      "id": "rom",
+      "label": "ROM USA",
+      "destination": "zelda3.sfc",
+      "extensions": [
+       "sfc"
+      ],
+      "accepted": [],
+      "headers": []
+     }
+    ]
+   },
+   "project": {
+    "provider": "github",
+    "repository": "snesrev/zelda3"
+   },
+   "pozzo": {
+    "kind": "decomp",
+    "setup": "file",
+    "reveal": false,
+    "first_run": "Your ROM is already next to the game as zelda3.sfc. Just play.",
+    "headers": [],
+    "saves": [],
+    "site": ""
+   },
+   "quiver": "the-legend-of-zelda-a-link-to-the-past-zelda3"
+  }
+ ],
+ "_quiver": "Campo quiver: slug della stessa voce nel catalogo Quiver, verificato confrontando il repository (12/2026)."
+}

@@ -206,6 +206,8 @@ Nella scheda del gioco gli obiettivi di Steam, GOG ed Epic compaiono (barra di p
 sbloccati, rarità) accanto a RetroAchievements. La pagina **Obiettivi sbloccati** mostra i totali per store dei giochi
 di cui hai aperto la scheda almeno una volta. Per Steam servono la chiave API e lo SteamID (**Impostazioni › Store ›
 Account**, verificati al salvataggio); GOG ed Epic usano l'account già collegato e leggono solo i giochi **installati**.
+I giochi della pagina si cercano e si filtrano (stato: in corso, completati, non iniziati; store) e si ordinano per
+avanzamento, sblocco più recente o titolo, con la stessa barra della libreria.
 
 ## Una versione per gioco
 
@@ -275,6 +277,8 @@ store online.
 - Il punteggio unisce critica (Metacritic/IGDB) e giocatori.
 - Nella classifica globale lo stesso gioco su più console conta una volta, preferendo la versione posseduta.
 - **↻ Aggiorna voti online** chiede a IGDB e RAWG i voti dei candidati.
+- La barra sopra la classifica ha la **ricerca** e **Filtra**: lunghezza (Top 100 / Top 1000), console, posseduti o
+  scaricabili. Con i filtri ogni gioco tiene la sua posizione in classifica.
 
 ![Migliori giochi: la Top 100 con il punteggio, il numero di voti e l'indicazione posseduto o scaricabile](images/libreria-migliori.jpg)
 

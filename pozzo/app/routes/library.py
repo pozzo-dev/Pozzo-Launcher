@@ -577,9 +577,8 @@ def build_router(ctx) -> APIRouter:
         fields = (*L.SCRIPT_KEYS, *L.COMPANION_KEYS) if g.get("store") else \
             ("emulator", "core", "exe", "args", "extra", L.PRESET_KEY, L.FULLSCREEN_KEY, *L.SCRIPT_KEYS, *L.COMPANION_KEYS)
         data = {k: str(body.get(k) or "").strip() for k in fields}
-        if data.get("companion"):
-            data["companion"] = data["companion"].strip('"')
-            if not Path(data["companion"]).is_file():
+        if data.get("companion"):  # una app per riga: ogni eseguibile deve esistere
+            if not all(Path(exe).is_file() for exe, _ in L.companion_cmds(data)):
                 raise HTTPException(400, I.tr("s.library.companionMissing"))
         data = {k: v for k, v in data.items() if v}
         try:  # automazioni: solo da qui (API del desktop), mai dalle rotte del telefono

@@ -15,6 +15,7 @@ download viene rifiutato se non corrisponde. Per le release lette da GitHub si u
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -27,10 +28,12 @@ import tarfile
 import time
 import zipfile
 import zlib
+from glob import escape as glob_escape
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
+import logging
 
 from . import __version__
 from . import config as C
@@ -53,6 +56,10 @@ CONSOLES = {"gcn": "gc", "ps1": "psx", "og xbox": "xbox", "x360": "xbox360", "ge
 # SMS Launcher costruisce "SMS-Launcher-Portable" accanto all'exe e si ferma a 92 caratteri (0.1.68).
 # shortcut: limiti scritti a mano, da rivedere se il port cambia; il catalogo non li dichiara.
 SHORT_PATH = {"chasem-dev/sms-launcher": 70}
+log = logging.getLogger(__name__)
+# all'avvio: i recomp che lo leggono (schema di RecompLauncher) non si aggiornano da soli, ci pensa Pozzo
+LAUNCH_ENV = {"RECOMPLAUNCHER": "1", "RECOMPLAUNCHER_MODE": "desktop"}
+KEEP_VERSIONS = 3  # versioni precedenti tenute in Ports\.backup per tornare indietro
 
 
 def platform_of(console: str) -> str | None:
@@ -108,16 +115,33 @@ def _link_port(cfg, slug: str, folder: Path):
     C.save_settings(cfg, app={"port_links": links})
 
 
-def _token(cfg) -> str:
+TOKEN_KEYS = {"github": "github_token", "gitlab": "gitlab_token", "forgejo": "forgejo_token"}
+
+
+def _token(cfg, kind: str = "github") -> str:
     from . import profilecfg as PC
-    return (PC.get(cfg, "github_token", "") or "").strip()  # token del profilo attivo
+    return (PC.get(cfg, TOKEN_KEYS[kind], "") or "").strip()  # token del profilo attivo
 
 
-def _get(url: str, params: dict | None = None, token: str = ""):
+def _tokens(cfg) -> dict:
+    """Token per provider (GitHub, GitLab, Codeberg/Forgejo): alzano i limiti di richieste delle API."""
+    return {k: _token(cfg, k) for k in TOKEN_KEYS}
+
+
+def _kind(provider: str) -> str:
+    p = (provider or "github").lower()
+    return "gitlab" if p == "gitlab" else "forgejo" if p == "codeberg" or p.startswith("https://") else "github"
+
+
+def _get(url: str, params: dict | None = None, token: str = "", timeout: float = 20, kind: str = "github"):
     h = dict(UA)
-    if token and "api.github.com" in url:
+    if token and kind == "github" and "api.github.com" in url:
         h["Authorization"] = f"Bearer {token}"
-    r = httpx.get(url, params=params, headers=h, timeout=httpx.Timeout(20, connect=8), follow_redirects=True)
+    elif token and kind == "gitlab":
+        h["PRIVATE-TOKEN"] = token
+    elif token and kind == "forgejo":
+        h["Authorization"] = f"token {token}"
+    r = httpx.get(url, params=params, headers=h, timeout=httpx.Timeout(timeout, connect=8), follow_redirects=True)
     if r.status_code == 403 and "api.github.com" in url and r.headers.get("x-ratelimit-remaining") == "0":
         raise RuntimeError("limite di GitHub raggiunto (60 richieste/ora): aggiungi un token GitHub nelle impostazioni dei port")
     r.raise_for_status()
@@ -126,19 +150,34 @@ def _get(url: str, params: dict | None = None, token: str = ""):
 
 # ---------------------------------------------------------------- catalogo (8.1)
 
-def _fetch_catalog() -> list[dict]:
+def _page(base: str, cursor: str) -> dict:
+    """Una pagina del catalogo, ritentata una volta: le pagine sono lente (~17 s) e un timeout isolato non deve
+    buttare via le pagine gia' lette. Il cursore vuoto non si manda: dal 12/2026 l'API risponde 400."""
+    params = {"os": "windows", "limit": 100, **({"cursor": cursor} if cursor else {})}
+    try:
+        return _get(f"{base}/apps", params, timeout=60)
+    except (httpx.TimeoutException, httpx.TransportError):
+        return _get(f"{base}/apps", params, timeout=60)
+
+
+def _fetch_catalog(progress=None) -> list[dict]:
+    """Tutte le pagine (~25 x 100 a fine 2026). progress(pagine, voci lette finora) dopo ogni pagina: la pagina
+    Attivita' mostra l'avanzamento e, al primo download, la lista si riempie mentre arriva."""
     err = None
     for base in API:
         try:
             items, cursor = [], ""
-            for _ in range(100):  # 100 pagine x 100: ben oltre il catalogo attuale (~600)
-                j = _get(f"{base}/apps", {"os": "windows", "limit": 100, "cursor": cursor})
+            for n in range(1, 201):  # 200 pagine x 100: ampio margine sul catalogo attuale (~2.500)
+                j = _page(base, cursor)
                 items += j.get("items") or []
+                if progress:
+                    progress(n, items)
                 cursor = j.get("nextCursor") or ""
                 if j.get("isDone") or not cursor:
                     return items
             return items
         except (httpx.HTTPError, ValueError) as e:
+            log.warning("Catalogo port da %s non letto: %s: %s", base, type(e).__name__, e)
             err = e
     raise err
 
@@ -155,20 +194,90 @@ def cached(cache) -> dict | None:
     return _MEM["cat"]
 
 
-def catalog(cache, force: bool = False) -> dict:
-    """{"items", "time", "error"?, "stale"?}: se l'API non risponde resta l'ultima copia."""
+def catalog(cache, force: bool = False, progress=None) -> dict:
+    """{"items", "time", "error"?, "stale"?}: se l'API non risponde resta l'ultima copia (mai una parziale)."""
     hit = cached(cache)
     if hit and not force and time.time() - hit.get("time", 0) < TTL:
         return hit
     try:
         hit = {"v": CATALOG_V, "time": time.time(),
-               "items": [i for i in _fetch_catalog() if "windows" in (i.get("supportedOS") or [])]}
+               "items": [i for i in _fetch_catalog(progress) if "windows" in (i.get("supportedOS") or [])]}
         cache.kv_set("ports:catalog", hit)
         _MEM["cat"] = hit
         return hit
     except (httpx.HTTPError, ValueError) as e:
         msg = f"{type(e).__name__}: {e}"[:200]
         return {**hit, "stale": True, "error": msg} if hit else {"time": 0, "items": [], "error": msg}
+
+
+# lista curata di recomp e port (derivata da Fulton, MIT) + cataloghi dell'utente in Ports\catalogs\*.json
+CURATED = Path(__file__).resolve().parent / "data" / "ports_curated.json"
+# altri port da liste pubbliche (awesome-decomp-games, retcomm-catalog): solo repository assenti da Quiver
+EXTRA = CURATED.with_name("ports_extra.json")
+
+
+def local_entries(cfg) -> list[dict]:
+    """Voci locali nel formato di Quiver (+ "project" e "pozzo"); a parita' di slug vince il catalogo dell'utente.
+    Un file rotto si salta (resta nel log)."""
+    out: dict[str, dict] = {}
+    files = [EXTRA, CURATED, *sorted((ports_dir(cfg) / "catalogs").glob("*.json"))]
+    for f in files:
+        try:
+            for e in json.loads(f.read_text(encoding="utf-8")).get("items") or []:
+                if isinstance(e, dict) and e.get("slug") and ((e.get("project") or {}).get("repository")):
+                    out[str(e["slug"])] = {**e, "supportedOS": ["windows"], "local": True}
+        except (OSError, ValueError, AttributeError) as ex:
+            log.warning("Catalogo dei port %s ignorato: %s", f, ex)
+    return list(out.values())
+
+
+def _names(e: dict, title: bool = False) -> set[str]:
+    """Nomi del progetto (non del gioco: in Quiver `name` e' il titolo, uguale per tutti i port dello stesso gioco)."""
+    repo = (e.get("project") or {}).get("repository", "").split("/")[-1]
+    return {normalize(x) for x in (e.get("name") if title else "", e.get("projectName"), e["slug"].replace("-", " "), repo)
+            if x} - {""}
+
+
+def _contained(qn: set[str], ln: set[str]) -> int:
+    """Lunghezza del nome di Quiver che contiene un nome locale lungo (0 = nessuno): vince il piu' vicino."""
+    return min((len(b) for a in ln if len(a) > 5 for b in qn if a in b), default=0)
+
+
+def with_local(cfg, cat: dict | None) -> dict:
+    """Catalogo Quiver + voci locali SENZA doppioni: una voce locale gia' in Quiver ne arricchisce la scheda
+    (tipo decomp/recomp, come mettere la ROM, primo avvio, salvataggi) invece di comparire due volte."""
+    cat = cat or {}
+    loc = local_entries(cfg)
+    stamp = (cat.get("time"), len(cat.get("items") or []), tuple((e["slug"], len(json.dumps(e))) for e in loc))
+    if _MEM.get("merged_key") == stamp:
+        return _MEM["merged"]
+    items = [dict(e) for e in cat.get("items") or []]
+    by_console: dict[str, list] = {}
+    for q in items:  # nomi di Quiver calcolati una volta sola, divisi per console
+        for c in q.get("consoles") or []:
+            by_console.setdefault(c, []).append((q, _names(q)))
+    for e in loc:
+        if e.get("distinct"):  # repository gia' verificato assente da Quiver: un nome simile e' un altro progetto
+            items.append(e)
+            continue
+        ln ={x for x in _names(e, title=True) if not x.startswith("pozzo ")}
+        cands = [(q, qn) for c in e.get("consoles") or [] for q, qn in by_console.get(c, [])]
+        # 1) slug di Quiver indicato dalla voce (verificato col repository); 2) nome identico; 3) nome contenuto,
+        # il piu' corto (es. "Perfect Dark PC Port", non "...Dab's Mod")
+        same = next((q for q in items if e.get("quiver") and q["slug"] == e["quiver"]), None) \
+            or next((q for q, qn in cands if qn & ln), None)
+        if not same:
+            near = sorted((n, i) for i, (q, qn) in enumerate(cands) if (n := _contained(qn, ln)))
+            same = cands[near[0][1]][0] if near else None
+        if same:
+            same["pozzo"] = {**e.get("pozzo", {}), "repository": e["project"]["repository"]}
+            lq = same.setdefault("launcher", {})
+            if not lq.get("setupFiles") and (e.get("launcher") or {}).get("setupFiles"):
+                same["launcher"] = {**lq, "setupFiles": e["launcher"]["setupFiles"]}
+        else:
+            items.append(e)
+    _MEM.update(merged_key=stamp, merged={**cat, "items": items})
+    return _MEM["merged"]
 
 
 def detail(cache, slug: str) -> dict:
@@ -193,19 +302,24 @@ def detail(cache, slug: str) -> dict:
 
 # ---------------------------------------------------------------- release e asset (8.2)
 
-def releases(provider: str, repo: str, token: str = "") -> list[dict]:
-    """Release recenti (le piu' nuove prima): [{"tag", "prerelease", "url", "assets": [{"name", "url", "size"}]}]."""
+def releases(provider: str, repo: str, token: str | dict = "") -> list[dict]:
+    """Release recenti (le piu' nuove prima): [{"tag", "prerelease", "url", "assets": [{"name", "url", "size"}]}].
+    token: quello di GitHub, oppure {provider: token} (_tokens) per usare anche quelli di GitLab e Forgejo."""
     provider = (provider or "github").lower()
+    kind = _kind(provider)
+    tok = token.get(kind, "") if isinstance(token, dict) else token if kind == "github" else ""
     if provider == "gitlab":
-        j = _get(f"https://gitlab.com/api/v4/projects/{quote(repo, safe='')}/releases")
+        j = _get(f"https://gitlab.com/api/v4/projects/{quote(repo, safe='')}/releases", None, tok, kind="gitlab")
         return [{"tag": r.get("tag_name") or "", "prerelease": bool(r.get("upcoming_release")),
+                 "notes": (r.get("description") or "")[:4000],
                  "url": (r.get("_links") or {}).get("self") or f"https://gitlab.com/{repo}/-/releases",
                  "assets": [{"name": a.get("name") or "", "url": a.get("direct_asset_url") or a.get("url"), "size": 0}
                             for a in (r.get("assets") or {}).get("links") or []]} for r in j]
     # provider = "codeberg", oppure la base API di un'istanza Forgejo/Gitea (https://host/api/v1)
     base = "https://codeberg.org/api/v1" if provider == "codeberg" else provider if provider.startswith("https://")         else "https://api.github.com"
-    j = _get(f"{base}/repos/{repo}/releases", {"per_page": 10}, token)
+    j = _get(f"{base}/repos/{repo}/releases", {"per_page": 10}, tok, kind=kind)
     return [{"tag": r.get("tag_name") or "", "prerelease": bool(r.get("prerelease")), "url": r.get("html_url") or "",
+             "notes": (r.get("body") or "")[:4000],
              "assets": [{"name": a.get("name") or "", "url": a.get("browser_download_url"), "size": a.get("size") or 0,
                          "sum": (a.get("digest") or "").removeprefix("sha256:").lower()}
                         for a in r.get("assets") or []]}
@@ -443,16 +557,20 @@ def user_files(folder: Path, man: dict) -> list[Path]:
             and p.relative_to(folder).as_posix() not in rel]
 
 
-def install(cfg, cache, slug: str, progress=None, say=print) -> dict:
-    """Installa (o aggiorna, se c'e' gia') un port del catalogo all'ultima release Windows."""
-    d = detail(cache, slug)
+def install(cfg, cache, slug: str, progress=None, say=print, tag: str = "") -> dict:
+    """Installa (o aggiorna, se c'e' gia') un port del catalogo all'ultima release Windows,
+    oppure alla release `tag` scelta dall'utente: quella resta bloccata (niente aggiornamenti) finche' non si sblocca."""
+    merged = next((x for x in with_local(cfg, cached(cache)).get("items") or [] if x["slug"] == slug), {})
+    d = {"entry": merged, "project": merged["project"]} if merged.get("local") else detail(cache, slug)
     e, proj = d.get("entry") or {}, d.get("project") or {}
+    extra = merged.get("pozzo") or {}  # dalla lista curata: tipo, come mettere la ROM, primo avvio, salvataggi
     if not proj.get("repository"):
         raise RuntimeError("il catalogo non indica il repository di questo port")
     launcher = e.get("launcher") or {}
     say(f"Cerco l'ultima release di {proj['repository']}…")
     flt = launcher.get("releaseAssetFilter") or ""
-    got = pick_release(releases(proj.get("provider"), proj["repository"], _token(cfg)), flt)
+    rels = releases(proj.get("provider"), proj["repository"], _tokens(cfg))
+    got = pick_release([r for r in rels if r["tag"] == tag] if tag else rels, flt)
     if not got:
         raise RuntimeError("nessun file per Windows nelle release del progetto")
     rel, asset = got
@@ -466,7 +584,10 @@ def install(cfg, cache, slug: str, progress=None, say=print) -> dict:
            "developer": (e.get("developer") or {}).get("name") or "",
            "preferred": (launcher.get("preferredExecutables") or {}).get("windows") or [],
            "files_to_add": launcher.get("filesToAdd") or [], "asset_filter": launcher.get("releaseAssetFilter") or "",
-           "mods": launcher.get("mods") or {}}
+           "mods": launcher.get("mods") or {}, "pin": tag or None,
+           # versione del catalogo all'installazione: finche' resta uguale non si chiede a GitHub (vedi latest)
+           "catalog_version": merged.get("lastReleaseVersion") or e.get("lastReleaseVersion") or "",
+           **{k: extra[k] for k in ("kind", "setup", "first_run", "saves", "reveal") if extra.get(k)}}
     return deploy(cfg, launcher.get("folderName") or slug, man, rel, asset, progress, say)
 
 
@@ -537,31 +658,19 @@ def move_short(cfg, slug: str, say=print) -> dict:
 
 def deploy(cfg, folder_name: str, man: dict, rel: dict, asset: dict, progress=None, say=print) -> dict:
     """Mette la release nella cartella del port. Se il port c'e' gia': copia di sicurezza della cartella
-    (Ports\\.backup\\<cartella>, una sola) e i file dell'utente passano alla versione nuova."""
+    (Ports\\.backup\\<cartella>@<versione>, le ultime KEEP_VERSIONS: si puo' tornare indietro con rollback())
+    e i file dell'utente passano alla versione nuova."""
     folder = _target(cfg, folder_name, man.get("slug") or "", man.get("repository") or "")
     say(f"Scarico {asset['name']}…")
     staged, files = _stage(cfg, asset, folder.name, man.get("files_to_add"), progress)
     old = read_manifest(folder) if folder.exists() else None
     if folder.exists():
-        bak = ports_dir(cfg) / ".backup" / folder.name
-        shutil.rmtree(bak, ignore_errors=True)
-        bak.parent.mkdir(parents=True, exist_ok=True)
         try:
-            folder.rename(bak)
-        except OSError:
+            bak = _swap(cfg, folder, staged, old)
+        except RuntimeError:
             shutil.rmtree(staged.parent, ignore_errors=True)
-            raise RuntimeError("la cartella del port e' in uso: chiudi il gioco e riprova")
-        staged.rename(folder)
-        old_rel = set((old or {}).get("files") or [])
-        kept = 0
-        for f in bak.rglob("*"):
-            r = f.relative_to(bak).as_posix()
-            if not f.is_file() or f.name == MANIFEST or r in old_rel or (not old_rel and r in files):
-                continue  # file della vecchia release (o, senza elenco, gia' presente nella nuova)
-            dst = folder / r
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, dst)
-            kept += 1
+            raise
+        kept = _carry_user_files(bak, folder, (old or {}).get("files") or [], files)
         say(f"Copia di sicurezza in {bak}; {kept} file tuoi (salvataggi, configurazione, mod) conservati")
     else:
         folder.parent.mkdir(parents=True, exist_ok=True)
@@ -572,7 +681,7 @@ def deploy(cfg, folder_name: str, man: dict, rel: dict, asset: dict, progress=No
     man = {**(old or {}), **man, "version": rel["tag"], "release_url": rel["url"], "asset": asset["name"],
            "files": files, "installed_at": time.time(), "sha256": (asset.get("sum") or "").lower(),
            "short_path": folder.parent.resolve() != ports_dir(cfg).resolve() or bool((old or {}).get("short_path")),
-           "exe": exe if exe in cands else (cands[0] if cands else ""), "skip": None}
+           "exe": exe if exe in cands else (cands[0] if cands else ""), "skip": None, "pin": man.get("pin")}
     write_manifest(folder, man)
     if folder.parent.resolve() != ports_dir(cfg).resolve():
         # cartella breve per un port che compila sul posto: la libreria la trova da qui
@@ -580,6 +689,97 @@ def deploy(cfg, folder_name: str, man: dict, rel: dict, asset: dict, progress=No
         say(f"Cartella del port fuori da Ports, in un percorso breve: {folder}")
     say(f"Installato {man['name']} {rel['tag']}")
     return {**man, "folder": str(folder), "candidates": cands}
+
+
+def _backup_dir(cfg, folder: Path, version: str) -> Path:
+    return ports_dir(cfg) / ".backup" / f"{folder.name}@{re.sub(r'[^\w.-]+', '_', version or 'senza-versione')}"
+
+
+def _backups(cfg, name: str) -> list[Path]:
+    """Copie tenute del port, le piu' recenti prima: <cartella>@<versione> e quella senza versione delle 0.21.x."""
+    root = ports_dir(cfg) / ".backup"
+    found = [*root.glob(f"{glob_escape(name)}@*"), *([root / name] if (root / name).is_dir() else [])]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def _swap(cfg, folder: Path, new: Path, old: dict | None) -> Path:
+    """La cartella attuale va in .backup (per versione), `new` prende il suo posto; tiene le ultime KEEP_VERSIONS."""
+    bak = _backup_dir(cfg, folder, (old or {}).get("version") or "")
+    shutil.rmtree(bak, ignore_errors=True)
+    bak.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        folder.rename(bak)
+    except OSError:
+        raise RuntimeError("la cartella del port e' in uso: chiudi il gioco e riprova")
+    new.rename(folder)
+    for extra in _backups(cfg, folder.name)[KEEP_VERSIONS:]:
+        shutil.rmtree(extra, ignore_errors=True)
+    return bak
+
+
+def _carry_user_files(src: Path, dst: Path, src_release: list[str], dst_release: list[str]) -> int:
+    """Copia in `dst` i file dell'utente di `src` (quelli che non vengono dalla release): salvataggi, config, mod."""
+    old_rel, kept = set(src_release), 0
+    for f in src.rglob("*"):
+        r = f.relative_to(src).as_posix()
+        if not f.is_file() or f.name == MANIFEST or r in old_rel or (not old_rel and r in dst_release):
+            continue  # file della vecchia release (o, senza elenco, gia' presente nella nuova)
+        out = dst / r
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, out)
+        kept += 1
+    return kept
+
+
+def versions_kept(cfg, slug: str) -> list[str]:
+    """Versioni precedenti a cui si puo' tornare (le piu' recenti prima)."""
+    m = all_installed(cfg).get(slug)
+    if not m:
+        raise KeyError(slug)
+    out = []
+    for b in _backups(cfg, Path(m["folder"]).name):
+        v = (read_manifest(b) or {}).get("version")
+        if v and v not in out and v != m.get("version"):
+            out.append(v)
+    return out
+
+
+def rollback(cfg, slug: str, version: str, say=print) -> dict:
+    """Torna a una versione tenuta in .backup: i file dell'utente di adesso la seguono, la versione bloccata e'
+    quella ripristinata (l'aggiornamento automatico non la sostituisce subito)."""
+    m = all_installed(cfg).get(slug)
+    if not m:
+        raise KeyError(slug)
+    folder = Path(m["folder"])
+    src = next((b for b in _backups(cfg, folder.name) if (read_manifest(b) or {}).get("version") == version), None)
+    if not src:
+        raise RuntimeError(f"La versione {version} non e' piu' tra le copie tenute")
+    if _running(folder):
+        raise RuntimeError("Chiudi il gioco prima di cambiare versione")
+    restored = read_manifest(src) or {}
+    tmp = src.with_name(src.name + ".ripristino")
+    shutil.rmtree(tmp, ignore_errors=True)
+    src.rename(tmp)
+    try:
+        bak = _swap(cfg, folder, tmp, {k: v for k, v in m.items() if k != "folder"})
+    except RuntimeError:
+        tmp.rename(src)  # la copia resta disponibile
+        raise
+    kept = _carry_user_files(bak, folder, m.get("files") or [], restored.get("files") or [])
+    man = {**restored, **{k: m[k] for k in ("exe", "window", "installed_mods", "auto") if k in m}, "pin": version}
+    write_manifest(folder, man)
+    say(f"Tornato a {m.get('name') or slug} {version}; {kept} file tuoi conservati")
+    return {**man, "folder": str(folder)}
+
+
+def project_url(m: dict) -> str:
+    """Pagina del progetto secondo il provider (non solo GitHub)."""
+    repo, prov = m.get("repository") or "", (m.get("provider") or "github").lower()
+    if not repo:
+        return ""
+    if prov.startswith("https://"):  # istanza Forgejo/Gitea: https://host/api/v1
+        return prov.split("/api/", 1)[0] + "/" + repo
+    return {"gitlab": "https://gitlab.com/", "codeberg": "https://codeberg.org/"}.get(prov, "https://github.com/") + repo
 
 
 def add_folder(cfg, path: str, name: str = "", consoles: list[str] | None = None, repo: str = "") -> dict:
@@ -604,8 +804,11 @@ def split_repo(repo: str, provider: str = "github") -> tuple[str, str]:
     """'utente/progetto', 'gitlab:utente/progetto' o un indirizzo completo -> (provider, utente/progetto)."""
     r = (repo or "").strip()
     m = re.match(r"https?://(gitlab\.com|github\.com|codeberg\.org)/(.+?)(?:\.git)?/?$", r)
+    other = re.match(r"https://([\w.-]+\.[a-z]{2,})/([\w.-]+/[\w.-]+?)(?:\.git)?/?$", r)
     if m:
         provider, r = {"gitlab.com": "gitlab", "github.com": "github", "codeberg.org": "codeberg"}[m.group(1)], m.group(2)
+    elif other:  # istanza Forgejo/Gitea (releases() usa la sua API v1)
+        provider, r = f"https://{other.group(1)}/api/v1", other.group(2)
     else:
         m = re.match(r"(github|gitlab|codeberg)\s*:\s*(.+)", r, re.I)
         if m:
@@ -621,7 +824,7 @@ def add_repo(cfg, repo: str, name: str = "", consoles: list[str] | None = None, 
              provider: str = "github") -> dict:
     """Port o app aggiunti a mano da un repository qualsiasi (GitHub, GitLab, Codeberg)."""
     provider, repo = split_repo(repo, provider)
-    got = pick_release(releases(provider, repo, _token(cfg)))
+    got = pick_release(releases(provider, repo, _tokens(cfg)))
     if not got:
         raise RuntimeError("nessun file per Windows nelle release del progetto")
     name = name or repo.split("/")[-1]
@@ -694,19 +897,35 @@ def uninstall(cfg, slug: str):
 
 # ---------------------------------------------------------------- aggiornamenti (8.5)
 
-def latest(cache, man: dict, token: str = "", force: bool = False, offline: bool = False) -> dict | None:
-    """Ultima release Windows del port: {"tag", "url"}; in cache 12 ore per repository."""
+def _catalog_version(cache, slug: str) -> str:
+    """Versione che il catalogo indica per il port (lastReleaseVersion), dalla copia salvata; "" se non c'e'."""
+    cat = cached(cache) or {}
+    if _MEM.get("ver_key") != cat.get("time"):
+        _MEM.update(ver_key=cat.get("time"), vers={i["slug"]: i.get("lastReleaseVersion") or "" for i in cat.get("items") or []})
+    return _MEM["vers"].get(slug, "")
+
+
+def latest(cache, man: dict, token: str | dict = "", force: bool = False, offline: bool = False) -> dict | None:
+    """Ultima release Windows del port: {"tag", "url"}; in cache 12 ore per repository.
+    Risparmio di richieste: se la versione del catalogo e' ancora quella che c'era all'installazione, nulla e' uscito
+    e GitHub non si interroga. Il catalogo non decide MAI che c'e' un aggiornamento (i suoi nomi di versione non sempre
+    sono i tag di GitHub): se cambia, la versione vera si legge dalle release."""
     if not man.get("repository"):
         return None
     key = f"ports:rel:{man.get('provider')}:{man['repository']}:{man.get('asset_filter') or ''}"
     hit = cache.kv_get(key)
+    cv = _catalog_version(cache, man.get("slug") or "")
+    known_newer = (hit or {}).get("tag") not in (None, "", man.get("version"))  # un aggiornamento gia' visto resta
+    if not force and cv and cv == man.get("catalog_version") and not known_newer:
+        return {"time": time.time(), "tag": man.get("version") or "", "url": man.get("release_url") or "", "notes": ""}
     if offline or (hit and not force and time.time() - hit.get("time", 0) < RELEASE_TTL):
         return hit
     try:
         got = pick_release(releases(man.get("provider"), man["repository"], token), man.get("asset_filter") or "")
     except (httpx.HTTPError, ValueError, RuntimeError):
         return hit
-    hit = {"time": time.time(), "tag": got[0]["tag"] if got else "", "url": got[0]["url"] if got else ""}
+    hit = {"time": time.time(), "tag": got[0]["tag"] if got else "", "url": got[0]["url"] if got else "",
+           "notes": got[0].get("notes") or "" if got else ""}
     cache.kv_set(key, hit)
     return hit
 
@@ -714,15 +933,19 @@ def latest(cache, man: dict, token: str = "", force: bool = False, offline: bool
 def update_info(cache, man: dict, token: str = "", force: bool = False, offline: bool = False) -> dict:
     lt = latest(cache, man, token, force, offline) or {}
     tag = lt.get("tag") or ""
-    newer = bool(tag) and tag != man.get("version") and tag != man.get("skip")
-    return {"latest": tag, "latest_url": lt.get("url") or "", "update": newer}
+    newer = bool(tag) and tag != man.get("version") and tag != man.get("skip") and not man.get("pin")
+    return {"latest": tag, "latest_url": lt.get("url") or "", "update": newer, "notes": lt.get("notes") or "",
+            "pin": man.get("pin") or "", "auto": man.get("auto")}
 
 
-def update_all(cfg, cache, token: str = "", say=print) -> list[str]:
-    """Aggiorna da sola le voci installate con una versione nuova (quelle saltate restano ferme).
-    E' il «patch in casa»: la patch la installa il launcher, senza aprire quello del gioco."""
+def update_all(cfg, cache, token: str = "", say=print, default: bool = True) -> list[str]:
+    """Aggiorna da sola le voci installate con una versione nuova (quelle saltate o bloccate restano ferme).
+    E' il «patch in casa»: la patch la installa il launcher, senza aprire quello del gioco.
+    Ogni port puo' scegliere da se' (manifesto "auto"); None = `default`, l'impostazione generale."""
     done = []
     for slug, m in all_installed(cfg).items():
+        if not (default if m.get("auto") is None else m["auto"]):
+            continue
         if not update_info(cache, m, token)["update"]:  # cache di 12 ore: nessuna raffica di richieste
             continue
         try:
@@ -761,11 +984,57 @@ def roms_for(entry: dict, idx: dict) -> list[dict]:
     return out
 
 
+# primi 4 byte di una ROM N64 nei tre ordini dei dump: z64 (big endian, quello che vogliono i recomp), v64, n64
+N64_MAGIC = {b"\x80\x37\x12\x40": "z64", b"\x37\x80\x40\x12": "v64", b"\x40\x12\x37\x80": "n64"}
+N64_MAX = 128 << 20  # le cartucce N64 arrivano a 64 MB: oltre non e' una ROM N64
+
+
+def n64_normalize(data: bytes) -> bytes:
+    """ROM N64 in ordine z64 (una .v64/.n64 diventa uguale byte per byte al dump .z64, quindi ha lo stesso hash)."""
+    from array import array
+    kind = N64_MAGIC.get(bytes(data[:4]))
+    if kind in (None, "z64") or len(data) % 4:
+        return bytes(data)
+    a = array("H" if kind == "v64" else "I", data)
+    a.byteswap()  # v64: coppie di byte scambiate; n64: parole di 4 byte rovesciate
+    return a.tobytes()
+
+
+def n64_info(data: bytes) -> dict:
+    """Nome interno (0x20) e ID della cartuccia (0x3B: es. NZSE = Majora's Mask USA) di una ROM N64 qualsiasi."""
+    z = n64_normalize(data[:0x40])
+    if bytes(z[:4]) != b"\x80\x37\x12\x40":
+        return {}
+    return {"name": z[0x20:0x34].decode("ascii", "replace").strip(" \x00"), "id": z[0x3B:0x3F].decode("ascii", "replace")}
+
+
+def _read_rom(f) -> bytes | None:
+    """Contenuto normalizzato se e' una ROM N64 in ordine diverso da z64, altrimenti None (si legge a pezzi)."""
+    head = f.read(4)
+    f.seek(0)  # file e membri degli zip si possono riavvolgere
+    if N64_MAGIC.get(head) not in ("v64", "n64"):
+        return None
+    return n64_normalize(f.read(N64_MAX))
+
+
+def _hashes(f, algos: set[str]) -> dict[str, str]:
+    """Tutti gli hash richiesti in un solo passaggio (sha1, md5, sha256..., crc32); ROM N64 v64/n64 prima normalizzate."""
+    hs = {a: hashlib.new(a) for a in algos if a != "crc32"}
+    crc = 0
+    data = _read_rom(f)
+    chunks = [data] if data is not None else iter(lambda: f.read(1 << 20), b"")
+    for b in chunks:
+        for h in hs.values():
+            h.update(b)
+        crc = zlib.crc32(b, crc)
+    out = {a: h.hexdigest().lower() for a, h in hs.items()}
+    if "crc32" in algos:
+        out["crc32"] = f"{crc & 0xFFFFFFFF:08x}"
+    return out
+
+
 def _hash(f, algo: str) -> str:
-    h = hashlib.new(algo)
-    for b in iter(lambda: f.read(1 << 20), b""):
-        h.update(b)
-    return h.hexdigest().lower()
+    return _hashes(f, {algo})[algo]
 
 
 def find_rom(sf: dict, paths: list[Path]) -> tuple[Path, str] | None:
@@ -774,35 +1043,48 @@ def find_rom(sf: dict, paths: list[Path]) -> tuple[Path, str] | None:
     for a in sf.get("accepted") or []:
         want[(a.get("algo") or "sha1").lower()].add((a.get("value") or "").lower())
     exts = {e.lower().lstrip(".") for e in sf.get("extensions") or []}
+    # una ROM N64 .v64/.n64 vale come la .z64 richiesta: gli hash si calcolano sui byte normalizzati
+    exts |= {"z64", "v64", "n64"} if exts & {"z64", "v64", "n64"} else set()
+    heads = {h.upper() for h in sf.get("headers") or []}
+    if not want and heads:  # lista curata senza hash: basta il nome scritto nella ROM N64 (come Fulton)
+        def ok_head(f):
+            return (n64_info(f.read(0x40)).get("name") or "").upper() in heads
+        return _scan(paths, exts, ok_head)
+    return _scan(paths, exts, lambda f: any(h.get(a) in vals for h in [_hashes(f, set(want))] for a, vals in want.items()))
+
+
+def _scan(paths: list[Path], exts: set[str], test) -> tuple[Path, str] | None:
+    """Primo file (o membro di uno zip con estensione ammessa) per cui test(file aperto) e' vero."""
     for p in paths:
         try:
             if p.suffix.lower() == ".zip":
                 with zipfile.ZipFile(p) as z:
                     for m in z.infolist():
                         if not m.is_dir() and (not exts or m.filename.rsplit(".", 1)[-1].lower() in exts):
-                            for algo, vals in want.items():
-                                with z.open(m) as f:
-                                    if _hash(f, algo) in vals:
-                                        return p, m.filename
-            elif p.is_file():
-                for algo, vals in want.items():
-                    with open(p, "rb") as f:
-                        if _hash(f, algo) in vals:
-                            return p, ""
+                            with z.open(m) as f:
+                                if test(f):
+                                    return p, m.filename
+            elif p.is_file():  # file singolo: lo ha scelto l'utente o e' la ROM della libreria, si prova comunque
+                with open(p, "rb") as f:
+                    if test(f):
+                        return p, ""
         except (OSError, zipfile.BadZipFile, ValueError):
             continue
     return None
 
 
 def setup_rom(folder: Path, sf: dict, src: Path, member: str = "") -> Path:
-    """Copia la ROM giusta dove il port la vuole (destinazione del catalogo, dentro la cartella del port)."""
+    """Copia la ROM giusta dove il port la vuole (destinazione del catalogo, dentro la cartella del port).
+    Una ROM N64 .v64/.n64 si scrive in ordine z64 (quello degli hash accettati); l'originale non si tocca."""
     dst = _inside(folder, sf["destination"])
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if member:
-        with zipfile.ZipFile(src) as z, z.open(member) as f, open(dst, "wb") as out:
-            shutil.copyfileobj(f, out, 1 << 20)
-    else:
-        shutil.copy2(src, dst)
+    with zipfile.ZipFile(src) if member else contextlib.nullcontext() as z,             (z.open(member) if member else open(src, "rb")) as f:
+        data = _read_rom(f)
+        if data is not None:
+            dst.write_bytes(data)
+        else:
+            with open(dst, "wb") as out:
+                shutil.copyfileobj(f, out, 1 << 20)
     return dst
 
 

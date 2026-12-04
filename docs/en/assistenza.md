@@ -149,6 +149,11 @@ Pozzo Launcher automatically creates timestamped backups of your save files **be
 
 ---
 
+### I added an .exe manually but the game has no cover or the wrong name
+**Answer:** When you pick the exe, the title is suggested from the product name stored in the file (e.g. `RiftApart.exe` → *Ratchet & Clank: Rift Apart*) or from the game folder, and you can change it before adding. If the name is still wrong, open the game details (or right-click the cover) and choose **✏ Rename**: cover and info are searched again with the new title. The search shows up on the **Activity** page (*Manually added games* row): when it ends it says whether cover and info were found, or what is missing. **🗑 Remove** takes the game out of the library; files on disk are not touched.
+
+---
+
 ### Can I add a browser game via URL (e.g. Chess.com, Wordle)?
 **Answer:** Absolutely!
 1. Click **＋ Add game** in the top navigation bar or menu.

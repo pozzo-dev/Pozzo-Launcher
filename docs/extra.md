@@ -3,7 +3,9 @@
 ## Giochi gratis
 
 La vista **🎁 Giochi gratis** raccoglie le offerte gratuite del momento: giochi da tenere, inclusi in abbonamenti,
-weekend gratuiti e DLC gratis.
+weekend gratuiti e DLC gratis. La barra sopra l'elenco è la stessa della libreria: **ricerca**, **Filtra** (stato:
+da prendere o già presi; piattaforma; tipo di offerta) con **Azzera**, e **Ordina** (prima quelle da prendere che
+scadono prima, scadenza, valore, titolo).
 
 | Fonte | Cosa dà |
 |---|---|
@@ -88,14 +90,30 @@ Ogni gioco ha uno **storico dei prezzi** (un punto al giorno, store e negozi di 
 
 La vista **🕹 Port e app** elenca i giochi console **ricompilati o ricostruiti per Windows** (Zelda64Recomp, Ship of
 Harkinian, Banjo Recompiled…) e i **giochi ed emulatori** che si distribuiscono con le release di GitHub/GitLab, dal
-catalogo di Quiver Launcher: circa 630 voci, aggiornate ogni 24 ore.
+catalogo di Quiver Launcher (circa 2.500 voci, aggiornate ogni 24 ore) più una **lista curata di recomp e port N64/SNES**
+derivata da [Fulton](https://github.com/TriwindBryan/fulton) (MIT). Lo stesso progetto compare una volta sola: se è
+già in Quiver, la lista curata ne completa la scheda (tipo, come dare la ROM, primo avvio). Si aggiungono circa
+340 port presi da [awesome-decomp-games](https://github.com/submitgame/awesome-decomp-games) (CC0) e
+[retcomm-catalog](https://github.com/TechnicallyComputers/retcomm-catalog): solo progetti con un repository che Quiver
+non ha e con una release per Windows.
+
+Il catalogo si scarica in sottofondo: la pagina si apre subito con l'ultima copia (al primo download le voci
+compaiono man mano che arrivano) e l'avanzamento si vede nella pagina **Attività** (riga *Catalogo dei port*). Se il server non risponde resta l'ultima copia e l'errore è indicato.
+
+**Cataloghi tuoi**: un file `.json` in `Ports\catalogs` con lo stesso formato di `pozzo/data/ports_curated.json`
+(`{"items": [{"slug", "name", "consoles", "project": {"provider", "repository"}, …}]}`) aggiunge voci o sostituisce
+quelle con lo stesso `slug`; un file non valido viene ignorato.
 
 ![Port e app: i filtri per console e i port con l'indicazione della ROM richiesta](images/port-pc.jpg)
 
 ### Trovare un port
 
-Filtri per tipo (port, giochi, emulatori) e per console, ricerca, **🎮 Ho la ROM** (port di giochi che hai già in
-libreria), **Installati**, **Da aggiornare**. La scheda di una ROM mostra **Disponibile come port PC** quando ne esiste uno.
+Sopra l'elenco c'è la stessa barra della libreria: la **ricerca**, il gruppo **Filtra** con quattro menu (stato:
+**Ho la ROM**, cioè port di giochi che hai già in libreria, **Installati** o **Da aggiornare**; origine **Decomp / port**
+o **Recomp**; tipo: port, giochi, emulatori, strumenti; console) e **Azzera**, poi **Ordina** (**Prima i miei**:
+da aggiornare, installati e con la ROM in cima, poi i giocati di recente; **Ultimi giocati**; **Più consigliati**;
+**Titolo A–Z**; **Console**). Il numero a destra dice quante voci restano con i filtri; filtri e ordinamento restano
+ricordati. La scheda di una ROM mostra **Disponibile come port PC** quando ne esiste uno.
 
 ### Installare e avviare
 
@@ -130,16 +148,32 @@ libreria), **Installati**, **Da aggiornare**. La scheda di una ROM mostra **Disp
 
 Molti port richiedono la ROM originale. Per i port che indicano l'hash richiesto, dopo il download l'app cerca
 automaticamente nella libreria la ROM giusta, la controlla con l'hash e la copia nella cartella del port. **Copia
-dalla libreria** resta disponibile per ripetere l'operazione manualmente. Le impostazioni del port (eseguibile,
+dalla libreria** resta disponibile per ripetere l'operazione manualmente; **📂 Scegli file…** usa una ROM dal disco,
+sempre con il controllo dell'hash. Le ROM N64 `.v64` e `.n64` valgono come la `.z64` richiesta: la copia viene
+convertita in `.z64`, l'originale resta com'è. Accanto alla ROM della libreria compare **✓ verificata** (dump uguale
+a quello del database) o **⚠ versione non riconosciuta** (stesso gioco, dump diverso: il port potrebbe rifiutarlo).
+Per i recomp che chiedono la ROM nel loro menu, **📋 Copia percorso** mette il percorso negli appunti e la scheda
+spiega cosa fare al **primo avvio**. Le impostazioni del port (eseguibile,
 ROM e mod) si gestiscono dalla sua scheda nell'app; dalla scheda del gioco si può aprire anche il **Profilo di avvio**
 per gli script e le opzioni aggiuntive.
 
 ### Aggiornamenti
 
-Il controllo degli aggiornamenti avviene al massimo ogni 12 ore. Prima di aggiornare si fa una copia di sicurezza in
-`Ports\.backup`; salvataggi, configurazione e mod (i file della cartella che non vengono dalla release) sono
-conservati. **Salta questa versione** ignora un aggiornamento. Un token GitHub facoltativo (⚙ nella pagina) alza il
-limite di richieste a GitHub.
+Il controllo degli aggiornamenti avviene al massimo ogni 12 ore; le **novità della versione** si leggono nella scheda.
+Prima di aggiornare i salvataggi vengono copiati e la versione installata resta in `Ports\.backup\<cartella>@<versione>`
+(le ultime 3); salvataggi, configurazione e mod (i file della cartella che non vengono dalla release) passano alla
+versione nuova. **Salta questa versione** ignora un aggiornamento. In **Versioni** della scheda:
+
+- **Altre versioni…** installa una release precedente (o una beta): resta **bloccata** e non si aggiorna da sola
+  finché non premi **Sblocca**;
+- **Torna a questa** ripristina una delle versioni tenute, con i salvataggi di adesso;
+- **Aggiornamento automatico** si sceglie anche per il singolo port (sì, no o come le impostazioni generali).
+
+All'avvio Pozzo imposta `RECOMPLAUNCHER=1`: i recomp che lo riconoscono non si aggiornano da soli, perché ci pensa
+il launcher. Token facoltativi per GitHub, GitLab e Codeberg/Forgejo (⚙ nella pagina) alzano i limiti di richieste.
+Finché la versione indicata dal catalogo resta quella dell'installazione il controllo non interroga GitHub; quando
+cambia si legge la release vera (il catalogo da solo non segnala aggiornamenti). Anche le copie fatte dalle versioni
+precedenti di Pozzo (`Ports\.backup\<cartella>`) compaiono tra le versioni a cui tornare.
 
 ### Mod e salvataggi
 

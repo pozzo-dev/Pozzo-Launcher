@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException
 
 from ... import stores as STORES
 from ...library.build import build
+from ...stores.manual import exe_title
 from ... import i18n as I
 
 
@@ -24,11 +26,17 @@ def build_router(ctx) -> APIRouter:
         exe = (body.get("exe") or "").strip().strip('"')
         if not exe or not Path(exe).is_file():
             raise HTTPException(400, I.tr("s.manual.select_exe"))
-        title = (body.get("title") or "").strip() or Path(exe).stem
+        title = (body.get("title") or "").strip() or exe_title(Path(exe))
         args = [a.strip('"') for a in shlex.split(body.get("args") or "", posix=False)]
         kind = "app" if body.get("kind") == "app" else "game"
         mid = user.add_manual(title, exe, args, (body.get("cwd") or "").strip(), kind)
         return _refresh_manual(mid)
+
+    @router.get("/api/manual/title")
+    def api_manual_title(exe: str):
+        """Titolo proposto nella finestra «Aggiungi gioco» appena si sceglie l'exe (modificabile)."""
+        p = Path(exe.strip().strip('"'))
+        return {"title": exe_title(p) if p.suffix and p.is_file() else p.stem}
 
     def _add_browser_game(body: dict):
         """Gioco browser: URL http/https pubblico; titolo e metadati (Open Graph) letti dalla pagina.
@@ -48,13 +56,41 @@ def build_router(ctx) -> APIRouter:
         mid = user.add_manual(title, url, [], "", "browser", meta)
         return {**_refresh_manual(mid), "warning": warning}
 
-    @router.delete("/api/manual/{key:path}")
-    def api_manual_delete(key: str):
-        g = lib.by_key.get(key)
-        if not g or g.get("store") != "manual":
-            raise HTTPException(404)
-        user.delete_manual(int(key.split(":", 1)[1]))
+    def _manual_id(gid: int) -> int:
+        """Numero nei dati utente del gioco a mano `gid` (id della libreria: la griglia non conosce la chiave)."""
+        g = lib.get(gid)
+        if g.get("store") != "manual":
+            raise HTTPException(400, I.tr("s.manual.notManual"))
+        return int(g["key"].split(":", 1)[1])
+
+    @router.delete("/api/manual/{gid}")
+    def api_manual_delete(gid: int):
+        user.delete_manual(_manual_id(gid))
         return _refresh_manual()
+
+    @router.patch("/api/manual/{gid}")
+    def api_manual_rename(gid: int, body: dict = Body(...)):
+        """Titolo scelto a mano: copertina e metadati si cercano di nuovo con il nome nuovo."""
+        title = str(body.get("title") or "").strip()[:200]
+        if not title:
+            raise HTTPException(400, I.tr("s.manual.titleEmpty"))
+        mid = _manual_id(gid)
+        user.rename_manual(mid, title)
+        # le immagini trovate col vecchio nome (forse sbagliate) si cercano di nuovo; l'icona viene dall'exe e resta
+        from ...cache import Cache
+        cache = Cache(cfg.cache)
+        try:
+            snap = cache.kv_get(STORES.snap_key("manual")) or []
+            for s in snap:
+                if s["id"] == str(mid):
+                    s["media"] = {k: v for k, v in (s.get("media") or {}).items() if k == "icon"}
+            cache.kv_set(STORES.snap_key("manual"), snap)
+            for kind in ("cover", "hero", "logo", "header"):
+                for f in (cache.media_dir / "windows" / kind).glob(f"manual_{mid}.*"):
+                    f.unlink(missing_ok=True)
+        finally:
+            cache.close()
+        return _refresh_manual(mid)
 
     @router.post("/api/manual/dedupe")
     def api_manual_dedupe():
@@ -64,6 +100,8 @@ def build_router(ctx) -> APIRouter:
         return {"removed": removed}
 
     manual_busy = {"n": 0}
+    # riga nella pagina Attivita': si vede che la ricerca e' in corso e cosa non si e' trovato
+    manual_job: dict = {"status": "idle", "log": [], "phase": "", "started": 0, "finished": 0}
 
     @router.get("/api/manual/state")
     def api_manual_state():
@@ -84,31 +122,49 @@ def build_router(ctx) -> APIRouter:
             lib.load()
             events.emit("library_built", {})
 
-        def refresh(images: bool, key: str | None = None):
+        def say(msg):
+            manual_job["log"] = [*manual_job["log"][-49:], str(msg)]
+
+        def refresh(images: bool, key: str | None = None, log=lambda m: None):
             cache = Cache(cfg.cache)
             try:
-                asyncio.run(STORES.refresh(cfg, cache, only=["manual"], images=images))
-                if key:
-                    meta.search(cfg, cache, only_keys={key})  # database offline: veloce
+                asyncio.run(STORES.refresh(cfg, cache, log=log, only=["manual"], images=images))
+                if not key:
+                    return None
+                meta.search(cfg, cache, log=log, only_keys={key})  # database offline: veloce
+                snap = next((s for s in cache.kv_get(STORES.snap_key("manual")) or [] if s["id"] == str(new_id)), {})
+                return [w for w, ok in (("s.manual.wCover", (snap.get("media") or {}).get("cover")),
+                                        ("s.manual.wMeta", (cache.kv_get("storemeta:" + key) or {}).get("found"))) if not ok]
             finally:
                 cache.close()
 
-        def later(key):
+        def later(key, title):
             try:
-                refresh(True, key)
+                missing = refresh(True, key, say)
                 apply()
+                say(I.tr("s.manual.jobMissing", title=title, missing=", ".join(I.tr(w) for w in missing)) if missing
+                    else I.tr("s.manual.jobFound", title=title))
             except Exception as e:  # il gioco e' gia' in libreria: la ricerca dei dati puo' fallire senza danni
-                print(f"Dati del gioco aggiunto a mano: {type(e).__name__}: {e}")
+                say(I.tr("s.manual.jobError", title=title, err=f"{type(e).__name__}: {e}"))
+                manual_job["failed"] = True
             finally:
                 manual_busy["n"] -= 1
+                if not manual_busy["n"]:
+                    manual_job.update(status="error" if manual_job.pop("failed", False) else "done",
+                                      phase="", finished=time.time())
 
         refresh(False)
         apply()
         key = f"windows/manual:{new_id}" if new_id else None
         if key:
+            title = next((m["title"] for m in user.manual_games() if m["id"] == new_id), key)
+            if not manual_busy["n"]:
+                manual_job.update(status="running", log=[], started=time.time(), finished=0)
             manual_busy["n"] += 1
-            threading.Thread(target=later, args=(key,), daemon=True).start()
+            manual_job["phase"] = I.tr("s.manual.jobSearching", title=title)
+            say(manual_job["phase"])
+            threading.Thread(target=later, args=(key, title), daemon=True).start()
         return {"ok": True, "key": key}
 
-    vars(ctx).update(_refresh_manual=_refresh_manual)
+    vars(ctx).update(_refresh_manual=_refresh_manual, manual_job=manual_job)
     return router

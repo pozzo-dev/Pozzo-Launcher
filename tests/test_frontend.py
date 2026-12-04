@@ -123,7 +123,7 @@ def test_experience_hooks_and_detail_modes():
     assert "GS.experience?.onFocus?.({ experience: GS.experience, state: S })" not in app
     console = (root / "experiences/console/experience.js").read_text(encoding="utf-8")
     assert 'root.addEventListener("focusin"' in console and "onFocus(game)" in console
-    assert "function presentDetail()" in app
+    assert "function presentDetail(keep = false)" in app
     assert '["panel", "page", "modal"].includes(GS.experience?.detail)' in app
     assert 'detail.setAttribute("role", "dialog")' in app and 'detail.setAttribute("aria-modal", "true")' in app
     assert 'mode === "panel" ? "complementary" : "region"' in app and 'detail.setAttribute("aria-labelledby", "detail-title")' in app

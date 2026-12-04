@@ -54,12 +54,14 @@ function makeContext({ withSkeleton = true } = {}) {
     setTimeout, clearTimeout, console,
     fetch: () => Promise.reject(new Error("offline")),
     // stub delle dipendenze di pages.js (definite altrove nell'app)
-    $: () => ({}),
+    $: () => ({ addEventListener() {} }),
     esc: (s) => String(s ?? ""),
     remoteImg: (u) => u || "",
     toast() {}, vlist() {}, renderJobInto() {}, openDetail() {}, reload() {}, pollWishBadge() {},
     priceSpark: () => "", keyPrice: () => "", fmtTime: () => "", fmtDate: () => "",
     platName: () => "", STORE_SHORT: {}, STATUS: {},
+    // barra Filtra/Ordina (core.js)
+    pageTools: () => "", toolSelect: () => "", pageToolsState() {}, wirePageTools() {}, fold: (s) => String(s ?? "").toLowerCase(),
     RECO: { canonGenres: () => [], GENRE_LABEL: {} },
     store: { get: (k, d) => d, set() {} },
     collator: { compare: () => 0 },

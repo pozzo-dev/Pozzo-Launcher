@@ -5,7 +5,9 @@
 ## Free Games
 
 The **🎁 Free Games** view gathers current free promotional deals: keep-forever games, subscription perks,
-free weekends, and complimentary DLCs.
+free weekends, and complimentary DLCs. The bar above the list is the same as the library's: **search**, **Filter**
+(status: to claim or already claimed; platform; offer type) with **Reset**, and **Sort** (unclaimed ending soonest
+first, ending date, value, title).
 
 | Source | What it provides |
 |---|---|
@@ -92,14 +94,29 @@ Every game includes a **price history graph** (one data point per day across sto
 
 The **🕹 Ports and Apps** view lists console games **recompiled or reconstructed natively for Windows** (Zelda64Recomp, Ship of
 Harkinian, Banjo Recompiled…) alongside **standalone open-source games and emulators** distributed via GitHub/GitLab releases,
-sourced from the Quiver Launcher catalog (~630 entries, updated every 24 hours).
+sourced from the Quiver Launcher catalog (~2,500 entries, updated every 24 hours) plus a **curated list of N64/SNES
+recomps and ports** derived from [Fulton](https://github.com/TriwindBryan/fulton) (MIT). Each project appears once: when
+Quiver already has it, the curated list completes its card (kind, how to provide the ROM, first launch). About 340 more
+ports come from [awesome-decomp-games](https://github.com/submitgame/awesome-decomp-games) (CC0) and
+[retcomm-catalog](https://github.com/TechnicallyComputers/retcomm-catalog): only projects whose repository Quiver doesn't
+have and that publish a Windows release.
+
+The catalog downloads in the background: the page opens immediately with the last copy (on the first download entries
+appear as they arrive) and progress shows on the **Activity** page (*Ports catalog* row). If the server doesn't answer, the last copy stays and the error is shown.
+
+**Your own catalogs**: a `.json` file in `Ports\catalogs` with the same format as `pozzo/data/ports_curated.json`
+(`{"items": [{"slug", "name", "consoles", "project": {"provider", "repository"}, …}]}`) adds entries or replaces those
+with the same `slug`; an invalid file is ignored.
 
 ![Ports and Apps: console filters and native ports showing ROM requirements](../images/port-pc.jpg)
 
 ### Finding a Port
 
-Filter by type (ports, games, emulators) and console, full-text search, **🎮 I Have the ROM** (ports of games already
-in your library), **Installed**, **Update Available**. A ROM's details card displays **Available as PC port** whenever a matching port exists.
+Above the list is the same bar as the library: **search**, the **Filter** group with four menus (status:
+**I have the ROM**, i.e. ports of games already in your library, **Installed** or **Update available**; origin
+**Decomp / port** or **Recomp**; type: ports, games, emulators, tools; console) and **Reset**, then **Sort** (**Mine
+first**: updates, installed and ROM-ready at the top, then recently played; **Last played**; **Most recommended**;
+**Title A–Z**; **Console**). The number on the right shows how many entries match; filters and sort are remembered. A ROM's details card displays **Available as PC port** whenever a matching port exists.
 
 ### Installing and Launching
 
@@ -131,15 +148,29 @@ in your library), **Installed**, **Update Available**. A ROM's details card disp
 
 Many ports require an original base ROM. For ports publishing an asset hash requirement, the app automatically inspects
 your library upon download, validates the matching ROM by hash, and copies it into the port folder. **Copy from Library**
-remains available to trigger this manually. Port settings (executable, base ROM, mods) are managed from its card in
+remains available to trigger this manually; **📂 Choose file…** uses a ROM from disk, still hash-checked. N64 `.v64`
+and `.n64` ROMs count as the required `.z64`: the copy is converted to `.z64`, the original is untouched. Library ROMs
+show **✓ verified** (dump identical to the database one) or **⚠ unrecognized version** (same game, different dump: the
+port may reject it). For recomps that ask for the ROM in their own menu, **📋 Copy path** puts the path on the
+clipboard and the card explains the **first launch**. Port settings (executable, base ROM, mods) are managed from its card in
 the app; the card also provides access to the **Launch Profile** for custom scripts and extra CLI parameters.
 
 ### Updates
 
-Update checks occur at most once every 12 hours. Before updating, a backup snapshot is saved to `Ports\.backup`;
-saves, user configuration, and mods (files inside the folder not originating from the upstream release) are preserved.
-**Skip This Version** ignores a specific release. An optional GitHub personal access token (⚙ on the page) raises
-GitHub API rate limits.
+Update checks occur at most once every 12 hours; the **release notes** are shown on the card. Before updating, saves
+are backed up and the installed version is kept in `Ports\.backup\<folder>@<version>` (the last 3); saves, user
+configuration, and mods (files inside the folder not originating from the upstream release) move to the new version.
+**Skip This Version** ignores a specific release. Under **Versions** on the card:
+
+- **Other versions…** installs an older release (or a beta): it stays **pinned** and won't update by itself until you
+  press **Unpin**;
+- **Go back to this** restores one of the kept versions, with your current saves;
+- **Automatic update** can also be set per port (yes, no, or as in general settings).
+
+At launch Pozzo sets `RECOMPLAUNCHER=1`: recomps that recognize it don't update themselves, since the launcher does. Optional tokens for GitHub, GitLab and Codeberg/Forgejo (⚙ on the page) raise API rate
+limits. While the version listed by the catalog is still the one at install time, the check doesn't query GitHub;
+when it changes, the real release is read (the catalog alone never reports an update). Backups made by older Pozzo
+versions (`Ports\.backup\<folder>`) are also listed as versions to go back to.
 
 ### Mods and Saves
 

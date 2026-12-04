@@ -399,6 +399,8 @@ function bind() {
     else if (t.id === "d-page") api(`/api/game/${d.id}/store-page`, { body: {} }).catch((err) => toast(err.message, true));
     else if (t.id === "d-manual-del") {
       try { await removeManual(d); } catch (err) { toast(err.message, true); }
+    } else if (t.id === "d-manual-ren") {
+      try { await renameManual(d); } catch (err) { toast(err.message, true); }
     } else if (t.dataset.ga) {
       const a = GS.ui.gameActions.find((x) => x.id === t.dataset.ga);
       try { await a.run(d, GS); } catch (err) { toast(err.message, true); }
@@ -726,7 +728,10 @@ function bind() {
   $("#pf-save").onclick = () => saveProfile(false);
   $("#pf-reset").onclick = () => saveProfile(true);
   $("#pf-exe-pick").onclick = async () => { const p = await pickPath("file"); if (p) { $("#pf-exe").value = p; pfRefresh(); } };
-  $("#pf-comp-pick").onclick = async () => { const p = await pickPath("file"); if (p) $("#pf-comp-exe").value = p; };
+  $("#pf-comp-pick").onclick = async () => {  // aggiunge una riga: le app abbinate possono essere piu' d'una
+    const p = await pickPath("file"), ta = $("#pf-comp-exe");
+    if (p) ta.value = [ta.value.trim(), `"${p}"`].filter(Boolean).join("\n");
+  };
   $("#running").addEventListener("click", async (e) => {
     if (e.target.closest("#run-shot")) api("/api/running/screenshot", { body: {} });
     if (e.target.closest("#run-pause")) { await api(S.running?.paused ? "/api/running/resume" : "/api/running/pause", { body: {} }); return pollRunning(); }

@@ -2,7 +2,8 @@
 /* Pozzo Launcher - frontend: pagine: giochi gratis, port e app PC. Script classico: ambito globale condiviso con gli altri file di js/ (ordine in index.html). */
 
 /* ---- pagina: giochi gratis */
-const FREE_F = { console: store.get("freeConsole", ""), kind: "" };
+const FREE_F = { console: store.get("freeConsole", ""), kind: "", status: "", q: "", sort: store.get("freeSort", "todo") };
+const FREE_SORTS = { todo: "i.free.sort.todo", ending: "i.free.sort.ending", worth: "i.free.sort.worth", name: "a.sort.title" };
 const remoteImg = (u) => (u ? `/remote-img?u=${encodeURIComponent(u)}` : "");
 async function renderFree(pv, force = false) {
   pv.innerHTML = `<div class="page"><p class="muted">${t("i.free.searching")}</p></div>`;
@@ -10,16 +11,24 @@ async function renderFree(pv, force = false) {
   try { d = await api(`/api/free${force ? "?force=1" : ""}`); } catch (e) { pv.innerHTML = `<div class="page"><p>${esc(e.message)}</p></div>`; return; }
   if (d.first) d.items.forEach((i) => { i.new = false; }); // prima apertura: non sono tutti «nuovi»
   freeBadge(d);
-  // prima quelli ancora da prendere, poi chi scade prima; senza scadenza in fondo
-  const endOf = (i) => (i.end ? Date.parse(i.end.replace(" ", "T")) || Infinity : Infinity);
-  d.items.sort((a, b) => (a.claimed || a.owned) - (b.claimed || b.owned) || endOf(a) - endOf(b));
+  const endOf = (i) => (i.end ? Date.parse(i.end.replace(" ", "T")) || Infinity : Infinity);  // senza scadenza in fondo
+  const worth = (i) => parseFloat(String(i.worth || "").replace(",", ".").replace(/[^\d.]/g, "")) || 0;
+  const done = (i) => i.claimed || i.owned;
+  const byTitle = (a, b) => collator.compare(a.title, b.title);
+  const SORT = {
+    todo: (a, b) => done(a) - done(b) || endOf(a) - endOf(b),  // prima quelli ancora da prendere, poi chi scade prima
+    ending: (a, b) => endOf(a) - endOf(b) || byTitle(a, b),
+    worth: (a, b) => worth(b) - worth(a) || byTitle(a, b),
+    name: byTitle,
+  };
+  if (!FREE_SORTS[FREE_F.sort]) FREE_F.sort = "todo";
   api("/api/free/mark", { body: { seen: true } }).catch(() => {}); // da ora non sono piu' nuovi (l'etichetta resta in questa pagina)
-  const draw = () => {
-    const items = d.items.filter((i) => (!FREE_F.console || i.console === FREE_F.console) && (!FREE_F.kind || i.kind === FREE_F.kind));
-    const kinds = [...new Set(d.items.map((i) => i.kind))];
-    const cons = [...new Set(d.items.map((i) => i.console))];
-    const chip = (k, v, l) => `<button class="pchip${FREE_F[k] === v ? " on" : ""}" data-f="${k}" data-v="${esc(v)}">${esc(l)}</button>`;
-    pv.innerHTML = `<div class="page">
+  const kinds = [...new Set(d.items.map((i) => i.kind))];
+  const cons = [...new Set(d.items.map((i) => i.console))];
+  if (FREE_F.console && !cons.includes(FREE_F.console)) FREE_F.console = "";  // console salvata senza offerte oggi
+  const cname = (c) => ({ pc: "PC", playstation: "PlayStation", xbox: "Xbox", switch: "Switch" })[c] || c;
+  const n = (pred) => d.items.filter(pred).length;
+  pv.innerHTML = `<div class="page">
       <div class="page-head"><div><h2>🎁 ${t("i.free.title")}</h2>
         <p class="muted small">${t("i.free.intro")}
           ${t("i.free.sources")} <a href="#" data-open="https://www.allkeyshop.com/blog/daily-game-deals/">allkeyshop.com</a> ·
@@ -28,9 +37,22 @@ async function renderFree(pv, force = false) {
           <a href="#" data-open="https://github.com/eikowagenknecht/lootscraper">LootScraper</a> (Prime)${d.time ? ` · ${t("i.common.updatedAt", { d: new Date(d.time * 1000).toLocaleString(GSI18n.lang, { dateStyle: "short", timeStyle: "short" }) })}` : ""}</p>
         ${d.errors.length ? `<p class="warn small">⚠ ${t("i.free.noReply", { src: d.errors.map((e) => esc(e.split(":")[0])).join(", "), what: d.stale ? t("i.common.lastList") : t("i.free.partialList") })}</p>` : ""}</div>
         <button class="btn" id="free-refresh">↻ ${t("i.common.update")}</button></div>
-      <div class="pchips">${chip("console", "", t("i.free.all"))}${cons.map((c) => chip("console", c, ({ pc: "🖥 PC", playstation: "PlayStation", xbox: "Xbox", switch: "Switch" })[c] || c)).join("")}
-        <span class="sep"></span>${chip("kind", "", t("i.free.everyOffer"))}${kinds.map((k) => chip("kind", k, t(FREE_KIND[k] || k))).join("")}</div>
+      ${pageTools({
+        search: { value: FREE_F.q },
+        filters: [
+          toolSelect('data-f="status"', t("b.tools.status"), [["", t("i.free.all")], ["todo", t("i.free.f.todo")], ["done", t("i.free.f.done")]], FREE_F.status),
+          cons.length > 1 ? toolSelect('data-f="console"', t("a.nav.consoles"), [["", t("i.free.allConsoles")], ...cons.map((c) => [c, `${cname(c)} (${n((i) => i.console === c)})`])], FREE_F.console) : "",
+          kinds.length > 1 ? toolSelect('data-f="kind"', t("i.free.f.offer"), [["", t("i.free.everyOffer")], ...kinds.map((k) => [k, `${t(FREE_KIND[k] || k)} (${n((i) => i.kind === k)})`])], FREE_F.kind) : "",
+        ],
+        sort: toolSelect("data-sort", t("a.toolbar.sortBy"), Object.entries(FREE_SORTS).map(([k, l]) => [k, t(l)]), FREE_F.sort),
+      })}
       <div class="free-grid" id="free-rows"></div></div>`;
+  const draw = () => {
+    const q = fold(FREE_F.q);
+    const items = d.items.filter((i) => (!FREE_F.console || i.console === FREE_F.console) && (!FREE_F.kind || i.kind === FREE_F.kind)
+      && (!FREE_F.status || (FREE_F.status === "done") === !!done(i)) && (!q || fold(`${i.title} ${i.full_title || ""}`).includes(q)))
+      .sort(SORT[FREE_F.sort]);
+    pageToolsState(pv, items.length, d.items.length, FREE_F.console || FREE_F.kind || FREE_F.status || q);
     // schede come in .free-grid (minmax 170px, gap 16px): si disegnano solo quelle visibili
     vlist(pv, $("#free-rows", pv), items, (i) => `<div class="free-card${i.owned || i.claimed ? " owned" : ""}" data-n="${d.items.indexOf(i)}">
         <div class="fc-cover">${i.cover ? `<img loading="lazy" src="${remoteImg(i.cover)}" alt="" data-onerr="remove">` : ""}
@@ -46,9 +68,13 @@ async function renderFree(pv, force = false) {
     if (!items.length) $("#free-rows", pv).innerHTML = `<p class="muted">${t("i.free.none")}</p>`;
   };
   draw();
+  wirePageTools(pv, {
+    onSearch: (q) => { FREE_F.q = q; draw(); },
+    onFilter: (k, v) => { FREE_F[k] = v; if (k === "console") store.set("freeConsole", v); draw(); },
+    onSort: (v) => { FREE_F.sort = v; store.set("freeSort", v); draw(); },
+    onReset: () => { Object.assign(FREE_F, { console: "", kind: "", status: "", q: "" }); store.set("freeConsole", ""); draw(); },
+  });
   pv.onclick = (e) => {
-    const f = e.target.closest("[data-f]");
-    if (f) { FREE_F[f.dataset.f] = f.dataset.v; if (f.dataset.f === "console") store.set("freeConsole", f.dataset.v); draw(); return; }
     if (e.target.id === "free-refresh") { renderFree(pv, true); return; }
     const o = e.target.closest("[data-open]");
     if (o) { e.preventDefault(); api("/api/open", { body: { url: o.dataset.open } }); return; }
@@ -72,7 +98,11 @@ const FREE_KIND = { "Free to keep": "i.free.kind.keep", "Free with Prime": "i.fr
   "Free DLC": "i.free.kind.dlc", "Free weekend": "i.free.kind.weekend", "Free to play": "i.free.kind.f2p", "Play for free": "i.free.kind.playFree", "In arrivo": "i.free.kind.upcoming" };
 
 /* ---- pagina: port e app PC (port, giochi ed emulatori dal catalogo di Quiver Launcher) */
-const PORTS_F = { console: store.get("portsConsole", ""), type: store.get("portsType", ""), mine: "", q: "", open: null };
+const PORTS_F = { console: store.get("portsConsole", ""), type: store.get("portsType", ""), kind: store.get("portsKind", ""),
+  sort: store.get("portsSort", "auto"), mine: "", q: "", open: null };
+/** Ordinamenti della pagina: "auto" = prima quelli da aggiornare, installati, con la ROM (poi giocati di recente). */
+const PORT_SORTS = { auto: "i.ports.sort.auto", recent: "a.sort.lastPlayed", popular: "i.ports.sort.popular", name: "a.sort.title", console: "a.nav.consoles" };
+const PORT_SRC = { decomp: "i.ports.src.decomp", recomp: "i.ports.src.recomp" };
 // tipi del catalogo Quiver: quasi tutte sono ricompilazioni (port) ma ci sono anche giochi ed emulatori
 const WINDOW_MODES = { "": "i.ports.win.ask", windowed: "i.ports.win.windowed", borderless: "i.ports.win.borderless", fullscreen: "i.ports.win.fullscreen" };
 const PORT_KIND = { port: "i.ports.kind.port", game: "i.ports.kind.game", emulator: "i.ports.kind.emulator", tool: "i.ports.kind.tool" };
@@ -82,7 +112,15 @@ async function followPortsRefresh(pv) {
   PORTS_F.following = true;
   try {
     let r;
-    do { await new Promise((ok) => setTimeout(ok, 1500)); r = await api("/api/ports/refreshing"); } while (r.refreshing);
+    do {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      r = await api("/api/ports/refreshing");
+      // primo download (lista vuota o parziale): si ridisegna ogni ~300 voci arrivate, senza aspettare la fine
+      if (r.refreshing && r.partial - (S.ports?.items.length || 0) >= 300 && S.view.type === "ports" && pv.isConnected && !PORTS_F.open) {
+        S.ports = null;
+        renderPorts(pv);
+      }
+    } while (r.refreshing);
   } catch { return; } finally { PORTS_F.following = false; }
   if (S.view.type === "ports" && pv.isConnected && !PORTS_F.open) { S.ports = null; renderPorts(pv); }
 }
@@ -96,35 +134,57 @@ async function renderPorts(pv, force = false) {
   portsBadge(d);
   if (d.refreshing) followPortsRefresh(pv);
   const rank = (i) => (i.installed?.update ? 0 : i.installed ? 1 : i.roms.length ? 2 : 3);
-  d.items.sort((a, b) => rank(a) - rank(b) || b.recommended - a.recommended || collator.compare(a.name, b.name));
+  const last = (i) => S.byId?.get(i.installed?.game_id)?.grp?.last || 0;
+  const cname = (i) => d.consoles[i.consoles[0]] || "~";
+  const byName = (a, b) => collator.compare(a.name, b.name);
+  const SORT = {
+    auto: (a, b) => rank(a) - rank(b) || last(b) - last(a) || b.recommended - a.recommended || byName(a, b),
+    recent: (a, b) => last(b) - last(a) || rank(a) - rank(b) || byName(a, b),
+    popular: (a, b) => b.recommended - a.recommended || byName(a, b),
+    name: byName,
+    console: (a, b) => collator.compare(cname(a), cname(b)) || byName(a, b),
+  };
+  const srcs = Object.keys(PORT_SRC).map((id) => [id, d.items.filter((i) => i.kind === id).length]).filter((k) => k[1]);
   const cons = Object.entries(d.consoles).map(([id, name]) => [id, name, d.items.filter((i) => i.consoles.includes(id)).length])
     .sort((a, b) => b[2] - a[2]);
   const kinds = Object.entries(PORT_KIND).map(([id, label]) => [id, label, d.items.filter((i) => (i.type || "port") === id).length])
     .filter((k) => k[2]);
   const upd = d.items.filter((i) => i.installed?.update).length;
-  const chip = (k, v, l) => `<button class="pchip${PORTS_F[k] === v ? " on" : ""}" data-f="${k}" data-v="${esc(v)}">${esc(l)}</button>`;
+  // un filtro salvato che non esiste piu' (console sparita dal catalogo) non deve nascondere tutto
+  if (PORTS_F.console && !d.consoles[PORTS_F.console]) PORTS_F.console = "";
+  if (!PORT_SORTS[PORTS_F.sort]) PORTS_F.sort = "auto";
+  const sel = (k, label, opts) => toolSelect(`data-f="${k}"`, label, opts, PORTS_F[k]);
   pv.innerHTML = `<div class="page">
     <div class="page-head"><div><h2>🕹 ${t("i.ports.title")}</h2>
       <p class="muted small">${t("i.ports.intro")}
         <a href="#" data-open="https://github.com/tgeorgiadis/quiver-launcher">Quiver Launcher</a>${d.time ? ` · ${t("i.common.updatedAt", { d: new Date(d.time * 1000).toLocaleString(GSI18n.lang, { dateStyle: "short", timeStyle: "short" }) })}` : ""}</p>
-      ${d.error ? `<p class="warn small">⚠ ${t("i.ports.noReply", { err: esc(d.error), what: d.stale ? t("i.common.lastList") : t("i.ports.noList") })}</p>` : ""}</div>
+      ${d.error ? `<p class="warn small">⚠ ${t("i.ports.noReply", { err: esc(d.error), what: d.stale ? t("i.common.lastList") : t("i.ports.noList") })}</p>` : ""}
+      ${d.refreshing ? `<p class="muted small" role="status">↻ ${t("i.ports.refreshingNote")}</p>` : ""}</div>
       <span class="fc-btns pt-tools">${upd ? `<button class="btn primary" id="pt-update-all">⬆ ${t("i.ports.updateAll", { n: upd })}</button>` : ""}<button class="btn" id="pt-add">＋ ${t("i.ports.addManual")}</button><button class="btn" id="pt-set">⚙</button>
         <button class="btn" id="pt-refresh">↻ ${t("i.common.update")}</button></span></div>
     <div id="pt-form"></div>
-    <div class="pchips"><input id="pt-q" class="field" placeholder="${t("i.common.search")}" value="${esc(PORTS_F.q)}" autocomplete="off">
-      ${chip("mine", "", t("i.ports.all"))}${chip("mine", "rom", `🎮 ${t("i.ports.hasRom")}`)}${chip("mine", "inst", `✓ ${t("i.ports.installedList")}`)}${chip("mine", "upd", `⬆ ${t("i.ports.toUpdate")}`)}
-      ${kinds.length > 1 ? `<span class="sep"></span>${chip("type", "", t("i.ports.everyType"))}${kinds.map(([id, label, n]) => chip("type", id, `${t(label)} (${n})`)).join("")}` : ""}
-      <span class="sep"></span>${chip("console", "", t("i.ports.everyConsole"))}${cons.map(([id, name, n]) => chip("console", id, `${name} (${n})`)).join("")}</div>
+    ${pageTools({
+      search: { value: PORTS_F.q },
+      filters: [
+        sel("mine", t("b.tools.status"), [["", t("i.ports.all")], ["rom", t("i.ports.hasRom")], ["inst", t("i.ports.installedList")], ["upd", t("i.ports.toUpdate")]]),
+        srcs.length ? sel("kind", t("i.ports.f.source"), [["", t("i.ports.src.all")], ...srcs.map(([id, n]) => [id, `${t(PORT_SRC[id])} (${n})`])]) : "",
+        kinds.length > 1 ? sel("type", t("a.common.type"), [["", t("i.ports.everyType")], ...kinds.map(([id, label, n]) => [id, `${t(label)} (${n})`])]) : "",
+        sel("console", t("a.nav.consoles"), [["", t("i.ports.everyConsole")], ...cons.map(([id, name, n]) => [id, `${name} (${n})`])]),
+      ],
+      sort: toolSelect("data-sort", t("a.toolbar.sortBy"), Object.entries(PORT_SORTS).map(([k, l]) => [k, t(l)]), PORTS_F.sort),
+    })}
     <div class="free-grid" id="pt-grid"></div></div>`;
   const draw = () => {
     const q = fold(PORTS_F.q);
     const items = d.items.filter((i) => (!PORTS_F.console || i.consoles.includes(PORTS_F.console))
       && (!PORTS_F.type || (i.type || "port") === PORTS_F.type)
+      && (!PORTS_F.kind || i.kind === PORTS_F.kind)
       && (!PORTS_F.mine || (PORTS_F.mine === "rom" ? i.roms.length : PORTS_F.mine === "inst" ? i.installed : i.installed?.update))
-      && (!q || fold(`${i.name} ${i.project} ${i.developer} ${i.tags.join(" ")}`).includes(q)));
+      && (!q || fold(`${i.name} ${i.project} ${i.developer} ${i.tags.join(" ")}`).includes(q))).sort(SORT[PORTS_F.sort]);
+    pageToolsState(pv, items.length, d.items.length, ["mine", "kind", "type", "console"].some((k) => PORTS_F[k]) || q);
     vlist(pv, $("#pt-grid", pv), items, (i) => `<div class="free-card" data-slug="${esc(i.slug)}">
       <div class="fc-cover">${i.cover ? `<img loading="lazy" src="${remoteImg(gridThumb(i.cover))}" ${gridThumb(i.cover) !== i.cover ? `data-fb="${esc(remoteImg(i.cover))}"` : ""} alt="" data-onerr="remove">` : ""}
-        <span class="fc-kind">${esc((i.type && i.type !== "port" ? [t(PORT_KIND[i.type] || i.type)] : []).concat(i.consoles.map((c) => d.consoles[c] || c)).join(" · ") || t(PORT_KIND.port))}</span>
+        <span class="fc-kind">${esc((i.type && i.type !== "port" ? [t(PORT_KIND[i.type] || i.type)] : i.kind ? [t(PORT_SRC[i.kind])] : []).concat(i.consoles.map((c) => d.consoles[c] || c)).join(" · ") || t(PORT_KIND.port))}</span>
         ${i.installed?.update ? `<span class="fc-new">⬆ ${esc(i.installed.latest)}</span>` : i.installed ? `<span class="fc-owned">✓ ${t("i.common.installed")}</span>` : ""}
         ${i.roms.length ? `<span class="fc-wish pt-rom" title="${t("i.ports.hasRomTitle", { list: esc(i.roms.map((r) => r.title).join(", ")) })}">🎮 ROM</span>`
           : i.in_store?.length ? `<span class="fc-wish pt-rom" title="${t("i.ports.romInStoreTitle")}">🛒 ${t("i.ports.romInStores")}</span>` : ""}</div>
@@ -133,16 +193,20 @@ async function renderPorts(pv, force = false) {
     if (!items.length) $("#pt-grid", pv).innerHTML = `<p class="muted">${t("i.ports.none")}</p>`;
   };
   draw();
-  $("#pt-q", pv).oninput = (e) => { PORTS_F.q = e.target.value; draw(); };
+  const SAVED = { console: "portsConsole", type: "portsType", kind: "portsKind" };
+  pv.onchange = null;  // quello della pagina di un port non serve qui
+  wirePageTools(pv, {
+    onSearch: (q) => { PORTS_F.q = q; draw(); },
+    onFilter: (k, v) => { PORTS_F[k] = v; if (SAVED[k]) store.set(SAVED[k], v); draw(); },
+    onSort: (v) => { PORTS_F.sort = v; store.set("portsSort", v); draw(); },
+    onReset: () => {  // Azzera: filtri e ricerca, l'ordinamento resta
+      for (const k of ["mine", "kind", "type", "console"]) PORTS_F[k] = "";
+      for (const k of Object.values(SAVED)) store.set(k, "");
+      PORTS_F.q = "";
+      draw();
+    },
+  });
   pv.onclick = async (e) => {
-    const f = e.target.closest("[data-f]");
-    if (f) {
-      PORTS_F[f.dataset.f] = f.dataset.v;
-      if (f.dataset.f === "console") store.set("portsConsole", f.dataset.v);
-      if (f.dataset.f === "type") store.set("portsType", f.dataset.v);
-      pv.querySelectorAll(`[data-f="${f.dataset.f}"]`).forEach((b) => b.classList.toggle("on", b === f));
-      return draw();
-    }
     const o = e.target.closest("[data-open]");
     if (o) { e.preventDefault(); api("/api/open", { body: { url: o.dataset.open } }); return; }
     if (e.target.id === "pt-update-all") {
@@ -174,6 +238,8 @@ async function renderPorts(pv, force = false) {
         <input class="field" id="pt-dir" value="${esc(d.dir)}" style="width:100%">
         <p class="small">${t("i.ports.tokenLabel")} ${d.token ? `· <b>${t("i.ports.tokenSet")}</b>` : ""}</p>
         <input class="field" id="pt-tok" type="password" placeholder="${d.token ? t("i.ports.tokenKeep") : "ghp_…"}" style="width:100%">
+        ${[["gitlab", "i.ports.tokenGitlab", "glpat-…"], ["forgejo", "i.ports.tokenForgejo", "Codeberg / Forgejo"]].map(([k, l, ph]) => `<p class="small">${t(l)} ${d.tokens?.[k] ? `· <b>${t("i.ports.tokenSet")}</b>` : ""}</p>
+        <input class="field" id="pt-tok-${k}" type="password" placeholder="${d.tokens?.[k] ? t("i.ports.tokenKeep") : esc(ph)}" style="width:100%">`).join("")}
         <p class="small">${t("i.ports.shortDir")}</p>
         <input class="field" id="pt-short-dir" value="${esc(d.short_dir || "")}" placeholder="${t("i.ports.auto")}" style="width:100%">
         <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px">
@@ -185,6 +251,7 @@ async function renderPorts(pv, force = false) {
       const body = { dir: $("#pt-dir", pv).value, auto: $("#pt-auto", pv).checked, short_dir: $("#pt-short-dir", pv).value };
 
       if ($("#pt-tok", pv).value) body.token = $("#pt-tok", pv).value;
+      for (const k of ["gitlab", "forgejo"]) if ($(`#pt-tok-${k}`, pv).value) body[`${k}_token`] = $(`#pt-tok-${k}`, pv).value;
       try { await api("/api/ports-settings", { body }); } catch (err) { return toast(err.message, true); }
       toast(t("i.ports.savedSettings"));
       return renderPorts(pv);
@@ -242,19 +309,28 @@ async function renderPort(pv, slug) {
              <button class="btn" id="pt-folder">📁 ${t("i.ports.folder")}</button>` : ""}
            ${inst.update ? `<button class="btn primary" id="pt-update">⬆ ${t("i.ports.updateTo", { v: esc(inst.latest) })}</button>
              <button class="btn" id="pt-skip" title="${t("i.ports.skipTitle")}">${t("i.ports.skip")}</button>` : ""}
-           ${inst.repository ? `<button class="btn" data-open="https://github.com/${esc(inst.repository)}">${t("i.ports.project")} ↗</button>` : ""}
+           ${inst.repo_url ? `<button class="btn" data-open="${esc(inst.repo_url)}">${t("i.ports.project")} ↗</button>` : ""}
            <button class="btn" id="pt-remove">🗑 ${t("i.ports.uninstall")}</button>`}
     </div>
     ${m && m.path ? `<div class="d-note"><p class="warn small">⚠ ${t("i.ports.pathLong", { len: m.path.length, limit: m.path.limit })}</p>
       <p class="small">${m.path.short ? t("i.ports.moveShort", { p: esc(m.path.short) }) : t("i.ports.moveNone")}</p>
       ${m.path.short ? `<p><button class="btn primary" id="pt-short">📦 ${t("i.ports.moveButton")}</button></p>` : ""}</div>` : ""}
     <div id="pt-job"></div>
+    ${m ? `<div class="d-h">${t("i.ports.versions")}</div>
+      ${inst.pin ? `<p class="small">🔒 ${t("i.ports.pinned", { v: esc(inst.pin) })} <button class="btn" id="pt-unpin">${t("i.ports.unpin")}</button></p>` : ""}
+      ${inst.update && inst.notes ? `<details class="small"><summary>${t("i.ports.notes", { v: esc(inst.latest) })}</summary><pre class="pt-notes">${esc(inst.notes)}</pre></details>` : ""}
+      <label class="small">${t("i.ports.autoLabel")} <select class="field" id="pt-auto">
+        ${[["", "i.ports.autoDefault"], ["1", "i.ports.autoOn"], ["0", "i.ports.autoOff"]].map(([v, k]) => `<option value="${esc(v)}"${v === (inst.auto == null ? "" : inst.auto ? "1" : "0") ? " selected" : ""}>${t(k)}</option>`).join("")}</select></label>
+      <div id="pt-versions"><button class="btn" id="pt-versions-load">${t("i.ports.otherVersions")}</button></div>` : ""}
     ${m && m.candidates.length > 1 ? `<div class="d-h">${t("i.ports.exe")}</div>
       <select class="field" id="pt-exe">${m.candidates.map((x) => `<option${x === m.exe ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}
     ${m ? `<div class="d-h">${t("i.ports.window")}</div>
       <select class="field" id="pt-window">${Object.entries(WINDOW_MODES).map(([k, l]) => `<option value="${k}"${k === (m.window || "") ? " selected" : ""}>${t(l)}</option>`).join("")}</select>` : ""}
     ${i.type === "port" || i.roms.length || i.in_store?.length ? `<div class="d-h">${t("i.ports.romOriginal")}</div>
-    ${i.roms.length ? i.roms.map((r) => `<div class="sv-row"><span>🎮 ${esc(r.title)}</span><span class="muted small" title="${esc(r.file)}">${esc(romFile(r))}</span>
+    ${i.roms.length ? i.roms.map((r) => `<div class="sv-row"><span>🎮 ${esc(r.title)}${r.verify === "verificata" ? ` <span class="small" title="${t("i.ports.romVerifiedT")}">✓ ${t("i.ports.romVerified")}</span>`
+        : r.verify === "sconosciuta" ? ` <span class="warn small" title="${t("i.ports.romUnknownT")}">⚠ ${t("i.ports.romUnknown")}</span>` : ""}</span><span class="muted small" title="${esc(r.file)}">${esc(romFile(r))}</span>
+        ${i.pozzo?.setup === "in-app" ? `<button class="btn" data-copy-rom="${esc(r.file)}" title="${t("i.ports.copyRomPathT")}">📋 ${t("i.ports.copyRomPath")}</button>` : ""}
+        ${i.pozzo?.reveal ? `<a href="#" class="small" data-game-folder="${r.id}">${t("i.ports.showInFolder")}</a>` : ""}
         <button class="btn" data-game="${r.id}">${t("i.common.open")}</button></div>`).join("")
       : i.in_store?.length ? `<p class="warn small">${t("i.ports.noRomStores")}</p>`
         + i.in_store.map((r) => `<div class="sv-row"><span>🛒 ${esc(r.title)}</span><span class="muted small">${esc(platName(r.platform))}</span>
@@ -262,9 +338,11 @@ async function renderPort(pv, slug) {
       : `<p class="muted small">${t("i.ports.noRomLib")}</p>`}` : ""}
     ${m && m.setup.length ? m.setup.map((s) => `<div class="sv-row"><span>${esc(s.label)} <span class="muted small">→ ${esc(s.destination)}${s.accepted.filter(Boolean).length ? ` (${esc(s.accepted.filter(Boolean).join(", "))})` : ""}</span></span>
         ${s.present ? `<span class="muted small">✓ ${t("i.ports.present")}</span>` : ""}
-        ${i.roms.length ? `<button class="btn" data-setup="${esc(s.id)}">${s.present ? t("i.ports.recopy") : t("i.ports.copyFromLib")}</button>` : ""}</div>`).join("")
+        ${i.roms.length ? `<button class="btn" data-setup="${esc(s.id)}">${s.present ? t("i.ports.recopy") : t("i.ports.copyFromLib")}</button>` : ""}
+        <button class="btn" data-setup-pick="${esc(s.id)}" title="${t("i.ports.pickRomT")}">📂 ${t("i.ports.pickRom")}</button></div>`).join("")
       : inst && i.roms.length ? `<p class="muted small">${t("i.ports.askRom", { f: esc(romFile(i.roms[0])) })}
         (<a href="#" data-game-folder="${i.roms[0].id}">${t("i.ports.showInFolder")}</a>).</p>` : ""}
+    ${i.pozzo?.first_run ? `<p class="small">💡 ${t("i.ports.firstRun")}: ${esc(i.pozzo.first_run)}</p>` : ""}
     ${m ? `<p class="muted small">${t("i.ports.userFiles", { n: m.user_files })}
       ${t("i.ports.userFiles2")}</p>` : ""}
     ${m && m.mods ? `<div class="d-h">${t("i.ports.mods")}</div><div id="pt-mods"><button class="btn" id="pt-mods-load">${t("i.ports.showMods")}</button></div>` : ""}
@@ -311,15 +389,40 @@ async function renderPort(pv, slug) {
     }
     if (t.dataset.game) return openDetail(+t.dataset.game);
     if (t.dataset.gameFolder) { e.preventDefault(); return api(`/api/game/${t.dataset.gameFolder}/open-folder`, { body: {} }).catch((err) => toast(err.message, true)); }
-    if (t.dataset.setup) {
+    if (t.dataset.setup || t.dataset.setupPick) {
+      const path = t.dataset.setupPick ? await pickPath("file") : "";
+      if (t.dataset.setupPick && !path) return;
       t.disabled = true;
-      try { const r = await api(`/api/ports/${enc}/rom`, { body: { id: t.dataset.setup } }); toast(window.t("i.ports.romCopied", { path: r.path })); }
+      try { const r = await api(`/api/ports/${enc}/rom`, { body: { id: t.dataset.setup || t.dataset.setupPick, path } }); toast(window.t("i.ports.romCopied", { path: r.path })); }
       catch (err) { t.disabled = false; return toast(err.message, true); }
       return renderPort(pv, slug);
     }
     if (t.id === "pt-mods-load" || t.dataset.mod || t.dataset.modDel) return portMods(pv, slug, t);
+    if (t.id === "pt-versions-load") return portVersions(slug);
+    if (t.dataset.copyRom) {  // il recomp chiede la ROM nel suo menu: si incolla il percorso
+      return navigator.clipboard.writeText(t.dataset.copyRom).then(() => toast(window.t("i.ports.romPathCopied")), (err) => toast(err.message, true));
+    }
+    if (t.id === "pt-unpin") {
+      try { await api(`/api/ports/${enc}/prefs`, { body: { pin: null } }); } catch (err) { return toast(err.message, true); }
+      S.ports = null;
+      return renderPort(pv, slug);
+    }
+    if (t.id === "pt-ver-install" || t.dataset.rollback) {
+      const tag = t.dataset.rollback || $("#pt-ver").value;
+      if (!confirm(window.t("i.ports.confirmVersion", { v: tag }))) return;
+      try {
+        await api(t.dataset.rollback ? `/api/ports/${enc}/rollback` : "/api/ports/install",
+          { body: t.dataset.rollback ? { version: tag } : { slug, tag } });
+      } catch (err) { return toast(err.message, true); }
+      return followPortJob(pv);
+    }
   };
   pv.onchange = async (e) => {
+    if (e.target.id === "pt-auto") {
+      const v = e.target.value;
+      try { await api(`/api/ports/${encodeURIComponent(slug)}/prefs`, { body: { auto: v === "" ? null : v === "1" } }); } catch (err) { return toast(err.message, true); }
+      return toast(t("i.ports.savedAuto"));
+    }
     if (e.target.id === "pt-window") {
       try { await api(`/api/ports/${encodeURIComponent(slug)}/window`, { body: { window: e.target.value } }); } catch (err) { return toast(err.message, true); }
       return toast(t("i.ports.savedMode"));
@@ -350,6 +453,19 @@ async function portMods(pv, slug, t) {
 }
 
 /** Avanzamento di installazione/aggiornamento; alla fine la libreria si aggiorna con il port. */
+/** Release installabili (la scelta resta bloccata) e versioni precedenti tenute per tornare indietro. */
+async function portVersions(slug) {
+  const box = $("#pt-versions");
+  box.innerHTML = `<p class="muted small">${t("i.ports.reading")}</p>`;
+  let v;
+  try { v = await api(`/api/ports/${encodeURIComponent(slug)}/versions`); } catch (err) { box.innerHTML = `<p class="warn small">${esc(err.message)}</p>`; return; }
+  const rels = v.releases.filter((r) => r.tag !== v.current);
+  box.innerHTML = (v.manual ? "" : rels.length ? `<p class="sv-row"><select class="field" id="pt-ver">${rels.map((r) => `<option value="${esc(r.tag)}">${esc(r.tag)}${r.prerelease ? " (beta)" : ""}</option>`).join("")}</select>
+      <button class="btn" id="pt-ver-install">${t("i.ports.installVersion")}</button></p>` : `<p class="muted small">${t("i.ports.noOtherVersions")}</p>`)
+    + (v.kept.length ? `<p class="small">${t("i.ports.keptVersions")}</p>` + v.kept.map((k) => `<div class="sv-row"><span>${esc(k)}</span>
+      <button class="btn" data-rollback="${esc(k)}">↩ ${t("i.ports.rollback")}</button></div>`).join("") : "");
+}
+
 async function followPortJob(pv, done = t("i.ports.installedAdded")) {
   let j;
   do {

@@ -1547,7 +1547,7 @@ async function pollScan() {
     if (js.status === "done") {
       await reload(true);
       toast(js.title ? t("e.scan.doneTitle", { title: js.title }) : t("e.scan.finished"));
-      if (S.detail) openDetail(S.detail.id);
+      if (S.detail) openDetail(S.detail.id, true);
     }
     else if (js.status === "error") toast(js.phase, true);
     else if (js.status === "cancelled") toast(t("e.scan.interrupted"));

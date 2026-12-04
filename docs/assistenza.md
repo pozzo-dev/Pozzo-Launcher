@@ -149,6 +149,11 @@ Pozzo Launcher esegue una copia di sicurezza automatica con timestamp dei tuoi f
 
 ---
 
+### Ho aggiunto un .exe a mano ma il gioco non ha copertina o ha il nome sbagliato
+**Risposta:** Quando scegli l'exe, il titolo viene proposto dal nome del prodotto scritto nel file (es. `RiftApart.exe` → *Ratchet & Clank: Rift Apart*) o dalla cartella del gioco, e puoi correggerlo prima di aggiungerlo. Se il nome resta sbagliato, apri la scheda del gioco (o fai clic destro sulla copertina) e scegli **✏ Rinomina**: copertina e dati si cercano di nuovo con il titolo nuovo. La ricerca compare nella pagina **Attività** (riga *Giochi aggiunti a mano*): alla fine dice se copertina e dati sono stati trovati o cosa manca. Con **🗑 Rimuovi** il gioco esce dalla libreria; i file sul disco non vengono toccati.
+
+---
+
 ### Posso aggiungere un gioco browser da URL (es. Chess.com, Wordle)?
 **Risposta:** Certamente!
 1. Clicca su **＋ Aggiungi gioco** nella barra dei menu o sul pulsante in alto.

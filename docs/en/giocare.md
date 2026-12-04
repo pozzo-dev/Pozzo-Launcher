@@ -58,9 +58,12 @@ versions). Empty fields fall back to the console defaults:
 - arguments replacing the default ones;
 - extra arguments, prepended before the game file (e.g. `-f` for fullscreen);
 - **pre-launch script** and **post-exit script** (see below);
-- **companion app to launch alongside the game**: an executable with its arguments and the option **Close app when game
-  exits**. Useful for programs that need to run alongside the game, such as a Hearthstone deck tracker or a stats
-  overlay: it launches with the game and, if desired, closes when the game exits.
+- **companion apps**: one or more apps to launch alongside the game, one per line (`"C:\path\app.exe" arguments`).
+  Useful for programs that need to run next to the game, such as a Hearthstone deck tracker or a stats overlay. When
+  the game ends (and its launcher, if it uses one) they close **together with the windows they opened**, unless you
+  untick **Close the apps when the game ends**.
+
+The Scripts, Automations and Controller sections stay collapsed until they contain something.
 
 For PC games, the profile contains the two scripts and the companion app: the game always launches as handled by its
 store.
@@ -130,7 +133,7 @@ In the game details view, **🖥 Desktop Shortcut** creates a desktop shortcut w
 executable for PC games launched via `.exe`, or derived from the box art otherwise (also for games started by the
 store's client, such as Riot or Battle.net, so the client's icon doesn't show up). The shortcut launches the game **via
 Pozzo Launcher**: emulator, profile, and scripts still apply, and playtime is recorded just like when launching
-from within the app. This is not available for online store games that are not installed.
+from within the app, without opening any terminal window. This is not available for online store games that are not installed.
 
 ## Launching a Game
 

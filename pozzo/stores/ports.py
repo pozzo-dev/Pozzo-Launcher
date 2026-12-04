@@ -27,8 +27,9 @@ class Ports(StoreProvider):
             games.append(StoreGame(
                 store=self.id, id=slug, title=m.get("name") or slug, installed=bool(exe and exe.is_file()),
                 install_dir=str(folder), description=m.get("description") or "", developer=m.get("developer") or "",
-                launch={"type": "exe", "target": str(exe), "args": [], "cwd": str(exe.parent)} if exe else {},
-                page=f"https://github.com/{m['repository']}" if m.get("repository") else "",
+                launch={"type": "exe", "target": str(exe), "args": [], "cwd": str(exe.parent), "env": ports.LAUNCH_ENV}
+                if exe else {},
+                page=ports.project_url(m),
                 images={k: v for k, v in {"cover": art.get("capsule"), "hero": art.get("hero"), "logo": art.get("logo"),
                                           "header": art.get("header")}.items() if v}))
         return games

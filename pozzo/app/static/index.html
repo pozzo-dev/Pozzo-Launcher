@@ -201,17 +201,23 @@
     </div>
     <div class="pf-preview"><span class="muted small" data-i18n="a.prof.command">Comando:</span> <code id="pf-cmd"></code></div>
     </div>
+    <details class="sadv pf-sec" open><summary data-i18n="a.prof.secApps">App abbinate</summary>
+    <div class="pf-grid">
+      <label class="wide"><span data-i18n="a.prof.comp">App da avviare insieme al gioco</span> <span class="muted small" data-i18n="a.prof.compHint">(facoltativa: es. un deck tracker per Hearthstone)</span>
+        <textarea class="field" id="pf-comp-exe" rows="2" spellcheck="false" placeholder='"C:\Programmi\Tracker\tracker.exe" --minimized'></textarea></label>
+      <p class="wide muted small row tight"><span class="grow" data-i18n="a.prof.compLines">Una per riga; gli argomenti vanno dopo il percorso tra virgolette.</span>
+        <button class="btn" id="pf-comp-pick" type="button" data-i18n="a.prof.compAdd">Aggiungi…</button></p>
+      <label class="chk wide"><input type="checkbox" id="pf-comp-kill"> <span data-i18n="a.prof.compKill">Chiudi le app quando il gioco finisce</span></label>
+    </div></details>
+    <details class="sadv pf-sec"><summary data-i18n="a.prof.secScripts">Script</summary>
     <div class="pf-grid">
       <label class="wide"><span data-i18n="a.prof.before">Script prima dell'avvio</span> <span class="muted small" data-i18n="a.prof.beforeHint">(comando o file .bat/.ps1; dopo quello di tutti i giochi)</span>
         <input class="field" id="pf-before" data-i18n-placeholder="a.prof.beforePh"></label>
       <label class="wide"><span data-i18n="a.prof.after">Script dopo la chiusura</span>
         <input class="field" id="pf-after" data-i18n-placeholder="a.prof.afterPh"></label>
-      <label class="wide"><span data-i18n="a.prof.comp">App da avviare insieme al gioco</span> <span class="muted small" data-i18n="a.prof.compHint">(facoltativa: es. un deck tracker per Hearthstone)</span>
-        <span class="row tight"><input class="field grow" id="pf-comp-exe" placeholder="C:\Programmi\Tracker\tracker.exe">
-        <button class="btn" id="pf-comp-pick" type="button" data-i18n="a.common.browse">Sfoglia…</button></span></label>
-      <label class="wide"><span data-i18n="a.prof.compArgs">Argomenti dell'app</span> <input class="field" id="pf-comp-args" data-i18n-placeholder="a.prof.compArgsPh"></label>
-      <label class="chk wide"><input type="checkbox" id="pf-comp-kill"> <span data-i18n="a.prof.compKill">Chiudi l'app quando il gioco finisce</span></label>
-      <h3 class="wide" data-i18n="a.prof.auto">Automazioni</h3>
+    </div></details>
+    <details class="sadv pf-sec"><summary data-i18n="a.prof.auto">Automazioni</summary>
+    <div class="pf-grid">
       <p class="wide muted small" data-i18n="a.prof.autoHint">Variabili per gli script: POZZO_GAME_ID, POZZO_TITLE, POZZO_PLATFORM, POZZO_EXE, POZZO_EVENT. Le azioni di sistema sono solo per Windows e tornano come prima a fine partita.</p>
       <label class="wide"><span data-i18n="a.prof.autoBefore">Comando prima dell'avvio</span> <input class="field" id="pf-au-bcmd"></label>
       <label><span data-i18n="a.prof.autoCwd">Cartella di lavoro</span> <input class="field" id="pf-au-bcwd"></label>
@@ -224,6 +230,11 @@
       <label class="wide"><span data-i18n="a.prof.autoKill">Chiudi questi processi prima dell'avvio</span> <input class="field" id="pf-au-kill" placeholder="OneDrive.exe, Discord.exe"></label>
       <label class="chk wide"><input type="checkbox" id="pf-au-hdr"> <span data-i18n="a.prof.autoHdr">Attiva/disattiva l'HDR (Win+Alt+B) durante il gioco</span></label>
       <label class="chk wide"><input type="checkbox" id="pf-au-archive"> <span data-i18n="a.prof.autoArchive">Archivo .zip/.7z/.rar: estrai in una cartella temporanea a ogni avvio e cancella a fine partita (i salvataggi si conservano)</span></label>
+      <label class="wide"><span data-i18n="a.prof.autoMagpie">Upscaling con Magpie (si scarica al primo uso; Windows 10 1903+)</span>
+        <select class="field" id="pf-au-magpie"><option value="" data-i18n="a.prof.autoMagpieOff">Nessuno</option><option value="fsr">FSR</option><option value="anime4k">Anime4K</option><option value="integer">Integer Scale 2x</option><option value="lanczos">Lanczos</option></select></label>
+    </div></details>
+    <details class="sadv pf-sec"><summary data-i18n="a.prof.secPad">Controller</summary>
+    <div class="pf-grid">
       <label class="chk wide"><input type="checkbox" id="pf-au-pad"> <span data-i18n="a.prof.autoPad">Remap del pad (richiede ViGEmBus; il pad fisico viene riletto e inoltrato a un pad virtuale)</span></label>
       <label class="wide"><span data-i18n="a.prof.autoPadMap">Tasti da rimappare (es. a=b, b=a, lb=lt; tasti: a b x y lb rb lt rt back start ls rs up down left right)</span> <input class="field" id="pf-au-padmap" placeholder="a=b, b=a"></label>
       <label class="wide"><span data-i18n="a.prof.autoPadTurbo">Turbo: tasto:Hz (es. a:10, x:8)</span> <input class="field" id="pf-au-padturbo" placeholder="a:10"></label>
@@ -231,9 +242,7 @@
       <label class="chk"><input type="checkbox" id="pf-au-padswap"> <span data-i18n="a.prof.autoPadSwap">Scambia gli stick</span></label>
       <label class="chk"><input type="checkbox" id="pf-au-padinv"> <span data-i18n="a.prof.autoPadInv">Inverti l'asse Y</span></label>
       <p class="wide muted small"><span data-i18n="a.prof.autoPadHint">Senza HidHide il gioco potrebbe vedere due controller (quello fisico e quello virtuale). Con HidHide installato il pad fisico viene nascosto durante la partita e poi ripristinato.</span> <a href="https://github.com/nefarius/HidHide/releases" target="_blank" rel="noopener">HidHide</a></p>
-      <label class="wide"><span data-i18n="a.prof.autoMagpie">Upscaling con Magpie (si scarica al primo uso; Windows 10 1903+)</span>
-        <select class="field" id="pf-au-magpie"><option value="" data-i18n="a.prof.autoMagpieOff">Nessuno</option><option value="fsr">FSR</option><option value="anime4k">Anime4K</option><option value="integer">Integer Scale 2x</option><option value="lanczos">Lanczos</option></select></label>
-    </div>
+    </div></details>
     <div class="row end"><button class="btn" id="pf-reset" data-i18n="a.prof.reset">Ripristina predefinito</button><span class="grow"></span>
       <button class="btn" id="pf-cancel" data-i18n="a.common.cancel">Annulla</button><button class="btn primary" id="pf-save" data-i18n="a.common.save">Salva</button></div>
   </dialog>

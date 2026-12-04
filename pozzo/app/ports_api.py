@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from collections import defaultdict
@@ -13,10 +14,13 @@ from .. import config as C
 from .. import platforms as P
 from .. import profilecfg as PC
 from .. import ports as PT
+from .. import i18n as I
 from ..library.launcher import LaunchError
 
 # stato dell'installazione/aggiornamento di un port (uno alla volta); lo legge anche il controllo dei lavori in corso
 PORT_JOB: dict = {"status": "idle", "log": [], "slug": "", "done": 0, "total": 0}
+# aggiornamento del catalogo (~25 pagine lente): riga nella pagina Attivita', cosi' si vede perche' la lista tarda
+CATALOG_JOB: dict = {"status": "idle", "log": [], "phase": "", "started": 0, "finished": 0}
 
 
 def register(app, cfg, lib, launcher, start_store_job):
@@ -31,10 +35,10 @@ def register(app, cfg, lib, launcher, start_store_job):
         from ..cache import Cache
         c = Cache(cfg.cache)
         try:
-            cat = c.kv_get("ports:catalog") or {}
+            cat = PT.with_local(cfg, c.kv_get("ports:catalog") or {})  # con la lista curata e i cataloghi dell'utente
         finally:
             c.close()
-        key = (lib.built_at, cat.get("time"), len(lib.games))
+        key = (lib.built_at, cat.get("time"), len(lib.games), len(cat.get("items") or []))
         if port_links["key"] != key:
             idx, online = PT.rom_index(lib.games), PT.rom_index(lib.games, online=True)
             by_slug, by_grp, in_store = {}, defaultdict(list), {}
@@ -104,51 +108,68 @@ def register(app, cfg, lib, launcher, start_store_job):
         threading.Thread(target=_run_port_job, args=(slug, fn), daemon=True).start()
         return port_job
 
-    def _refresh_catalog():
+    def _refresh_catalog(force: bool = False):
         """Aggiorna catalogo e versioni dei port installati; la pagina li rilegge quando refreshing torna False.
         Con «aggiorna da solo» attivo installa anche le versioni nuove: la patch la mette il launcher."""
         from ..cache import Cache
+        from .. import i18n as I
         c = Cache(cfg.cache)
+        job = CATALOG_JOB
+
+        def progress(pages, items):
+            job["phase"] = I.tr("s.ports.catalogPage", pages=pages, n=len(items))
+            refresh["partial"] = items  # primo download (nessuna copia salvata): la pagina mostra intanto queste
         try:
-            PT.catalog(c)  # a catalogo scaduto lo riscarica
-            tok = PT._token(cfg)
+            if force or not (PT.cached(c) or {}).get("items") or time.time() - (PT.cached(c) or {}).get("time", 0) >= PT.TTL:
+                job.update(status="running", log=[], started=time.time(), finished=0, phase=I.tr("s.ports.catalogStart"))
+                cat = PT.catalog(c, force=force, progress=progress)  # a catalogo scaduto lo riscarica
+                refresh["error"] = cat.get("error")
+                job["log"] = [I.tr("s.ports.catalogError", err=cat["error"]) if cat.get("error")
+                              else I.tr("s.ports.catalogDone", n=len(cat.get("items") or []))]
+                job.update(status="error" if cat.get("error") else "done", phase="", finished=time.time())
+            tok = PT._tokens(cfg)
             for m in PT.all_installed(cfg).values():
-                PT.update_info(c, m, tok)
-            if cfg.app.get("ports_auto_update") and not port_job["status"] == "running":
-                done = PT.update_all(cfg, c, tok, say=lambda m: port_job["log"].append(str(m)))
+                PT.update_info(c, m, tok, force)
+            if not port_job["status"] == "running":  # ogni port puo' avere la sua scelta; None = impostazione generale
+                done = PT.update_all(cfg, c, tok, say=lambda m: port_job["log"].append(str(m)),
+                                     default=bool(cfg.app.get("ports_auto_update")))
                 if done:
                     _refresh_ports_store()
-        except Exception:  # rete assente: resta la copia salvata
-            pass
+        except Exception as e:  # rete assente: resta la copia salvata, ma l'errore si vede
+            PT.log.warning("Aggiornamento dei port: %s: %s", type(e).__name__, e)
+            refresh["error"] = f"{type(e).__name__}: {e}"[:200]
+            if CATALOG_JOB["status"] == "running":
+                CATALOG_JOB.update(status="error", phase="", finished=time.time(), log=[refresh["error"]])
         finally:
             c.close()
-            refresh.update(running=False, rel=time.time())
+            refresh.update(running=False, rel=time.time(), partial=None)
 
-    def _start_refresh():
+    def _start_refresh(force: bool = False):
         with start_lock:
             if refresh["running"]:
                 return
             refresh["running"] = True
-        threading.Thread(target=_refresh_catalog, daemon=True).start()
+        threading.Thread(target=_refresh_catalog, args=(force,), daemon=True).start()
 
     @app.get("/api/ports")
     def api_ports(force: int = 0):
         from ..cache import Cache
         c = Cache(cfg.cache)
         try:
-            cached = PT.cached(c)
-            # catalogo gia' salvato: si apre subito con quello e si aggiorna in background (force = pulsante «Aggiorna», in attesa)
-            fast = bool(cached and cached.get("items") and not force)
+            cached = PT.cached(c) or {}
             inst = PT.all_installed(cfg)
             since = time.time() - refresh["rel"]
-            # catalogo non scaricabile (rete, limite GitHub): la copia resta scaduta, senza pausa ogni apertura
-            # ripartirebbe e la pagina si ridisegnerebbe in loop
-            if fast and (since >= 900 and time.time() - cached.get("time", 0) >= PT.TTL
-                         or inst and since >= PT.RELEASE_TTL):
-                _start_refresh()
-            cat = cached if fast else PT.catalog(c, force=bool(force))
-            tok = PT._token(cfg)
-            upd = {s: PT.update_info(c, m, tok, bool(force), offline=fast) for s, m in inst.items()}  # rete al massimo ogni 12 ore per repository
+            # il catalogo (~25 pagine lente) non si scarica MAI dentro la richiesta: la pagina si apre con la copia
+            # salvata (o vuota) e si ridisegna a fine aggiornamento. Senza pausa, un catalogo non scaricabile
+            # ripartirebbe a ogni apertura e la pagina si ridisegnerebbe in loop
+            if force or not cached.get("items") and since >= 60 or (since >= 900 and time.time() - cached.get("time", 0) >= PT.TTL
+                                                                   or inst and since >= PT.RELEASE_TTL):
+                _start_refresh(bool(force))
+            if not cached.get("items") and refresh.get("partial"):  # primo download in corso: le pagine gia' arrivate
+                cached = {"time": 0, "items": [i for i in refresh["partial"] if "windows" in (i.get("supportedOS") or [])]}
+            cat = PT.with_local(cfg, cached)
+            tok = PT._tokens(cfg)
+            upd = {s: PT.update_info(c, m, tok, offline=True) for s, m in inst.items()}
         finally:
             c.close()
         links = _port_links()
@@ -163,16 +184,21 @@ def register(app, cfg, lib, launcher, start_store_job):
                     "cover": art.get("capsule") or e.get("artwork") or "", "hero": art.get("hero") or "",
                     "version": e.get("lastReleaseVersion") or "", "tags": e.get("tags") or [],
                     "type": e.get("projectType") or "port",
+                    # decomp/recomp: dalla lista curata, altrimenti dal nome (i recomp lo dicono quasi sempre)
+                    "kind": (e.get("pozzo") or {}).get("kind") or ("recomp" if "recomp" in " ".join(
+                        [e["slug"], e.get("name") or "", e.get("projectName") or ""]).lower() else ""),
+                    "pozzo": {k: v for k, v in (e.get("pozzo") or {}).items() if k in ("setup", "first_run", "reveal", "site")},
                     "verified": ((e.get("verified") or {}).get("version") or ""),
                     "recommended": e.get("recommended") or 0, "broken": e.get("reportBroken") or 0,
                     "issues": e.get("reportIssues") or 0, "setup": sf, "mods": bool((e.get("launcher") or {}).get("mods")),
-                    "roms": [{"id": g["id"], "title": g["title"], "platform": g["platform"], "file": (g.get("files") or [""])[0]}
+                    "roms": [{"id": g["id"], "title": g["title"], "platform": g["platform"], "file": (g.get("files") or [""])[0],
+                              "verify": g.get("verify") or ""}
                              for g in links["by_slug"].get(e["slug"], [])],
                     "in_store": [{"id": g["id"], "title": g["title"], "platform": g["platform"]}
                                  for g in links["in_store"].get(e["slug"], [])],
                     "installed": {"version": m.get("version") or "", "exe": m.get("exe") or "", "folder": m["folder"],
                                   "manual": bool(m.get("manual")), "skip": m.get("skip"), "game_id": _port_game_id(e["slug"]),
-                                  "sha256": bool(m.get("sha256")), "repository": m.get("repository") or "",
+                                  "sha256": bool(m.get("sha256")), "repository": m.get("repository") or "", "repo_url": PT.project_url(m),
                                   **upd.get(e["slug"], {})} if m else None}
         items = [card(e, inst.get(e["slug"])) for e in cat.get("items") or []]
         known = {e["slug"] for e in cat.get("items") or []}
@@ -180,14 +206,14 @@ def register(app, cfg, lib, launcher, start_store_job):
         names = {p.id: p.name for p in P.PLATFORMS.values()}
         consoles = {cid: names.get(PT.platform_of(cid) or "", {"pc": "PC (DOS e vecchi giochi)", "mobile": "Mobile", "cdi": "Philips CD-i", "ps5": "PlayStation 5"}.get(cid, cid))
                     for i in items for cid in i["consoles"]}
-        return {"items": items, "time": cat.get("time"), "error": cat.get("error"), "stale": cat.get("stale", False),
-                "consoles": consoles, "dir": str(PT.ports_dir(cfg)), "token": bool(PT._token(cfg)),
+        return {"items": items, "time": cat.get("time"), "error": refresh.get("error"), "stale": bool(cat.get("items")),
+                "consoles": consoles, "dir": str(PT.ports_dir(cfg)), "token": bool(PT._token(cfg)), "tokens": {k: bool(v) for k, v in PT._tokens(cfg).items()},
                 "short_dir": cfg.app.get("ports_short_dir") or "",
                 "auto": bool(cfg.app.get("ports_auto_update")), "refreshing": refresh["running"]}
 
     @app.get("/api/ports/refreshing")
     def api_ports_refreshing():
-        return {"refreshing": refresh["running"]}
+        return {"refreshing": refresh["running"], "partial": len(refresh.get("partial") or [])}
 
     @app.get("/api/ports/job")
     def api_ports_job():
@@ -195,17 +221,74 @@ def register(app, cfg, lib, launcher, start_store_job):
 
     @app.post("/api/ports/install")
     def api_ports_install(body: dict = Body(...)):
-        slug = str(body.get("slug") or "")
+        slug, tag = str(body.get("slug") or ""), str(body.get("tag") or "")
         from ..cache import Cache
 
         def run(progress, say):
+            _backup_saves(slug, say)
             c = Cache(cfg.cache)
             try:
-                PT.install(cfg, c, slug, progress, say)
+                PT.install(cfg, c, slug, progress, say, tag=tag)
                 _setup_roms(slug, say)
             finally:
                 c.close()
         return _start_port_job(slug, run)
+
+    def _backup_saves(slug: str, say):
+        """Prima di cambiare versione: copia dei salvataggi (file dell'utente nella cartella + percorsi scelti a mano,
+        anche fuori, es. %LOCALAPPDATA%). Se non riesce l'aggiornamento continua: la cartella vecchia resta in .backup."""
+        m = PT.all_installed(cfg).get(slug)
+        if not m:
+            return
+        from ..library import saves as SV
+        key = f"windows/ports:{slug}"
+        try:
+            paths = PT.user_files(Path(m["folder"]), m) + [Path(x) for x in SV.resolved_manual(cfg, key)]                 + [Path(os.path.expandvars(x)) for x in m.get("saves") or [] if Path(os.path.expandvars(x)).exists()]
+            if paths and SV.backup(cfg, key, m.get("name") or slug, paths, "prima-aggiornamento"):
+                say("Salvataggi copiati prima dell'aggiornamento")
+        except Exception as e:
+            say(f"Copia dei salvataggi non riuscita ({type(e).__name__}: {e}): resta la copia della cartella")
+
+    @app.get("/api/ports/{slug}/versions")
+    def api_port_versions(slug: str):
+        """Release installabili (con note) e versioni precedenti tenute per tornare indietro."""
+        m = _port_or_404(slug)
+        from ..cache import Cache
+        rels = []
+        if m.get("repository"):
+            try:
+                rels = PT.releases(m.get("provider"), m["repository"], PT._tokens(cfg))
+            except Exception as e:  # rete o limite GitHub: restano le versioni tenute
+                raise HTTPException(502, f"{type(e).__name__}: {e}"[:200])
+        flt = m.get("asset_filter") or ""
+        return {"current": m.get("version") or "", "pin": m.get("pin") or "", "auto": m.get("auto"),
+                "kept": PT.versions_kept(cfg, slug), "manual": bool(m.get("manual")),
+                "releases": [{"tag": r["tag"], "prerelease": r["prerelease"], "notes": r.get("notes") or "",
+                              "url": r.get("url") or ""} for r in rels if PT.pick_release([r], flt)]}
+
+    @app.post("/api/ports/{slug}/rollback")
+    def api_port_rollback(slug: str, body: dict = Body(...)):
+        _port_or_404(slug)
+        version = str(body.get("version") or "")
+
+        def run(progress, say):
+            _backup_saves(slug, say)
+            PT.rollback(cfg, slug, version, say)
+        return _start_port_job(slug, run)
+
+    @app.post("/api/ports/{slug}/prefs")
+    def api_port_prefs(slug: str, body: dict = Body(...)):
+        """Aggiornamento automatico per questo port (true/false/null = impostazione generale) e sblocco della versione."""
+        _port_or_404(slug)
+        vals = {}
+        if "auto" in body:
+            if body["auto"] not in (True, False, None):
+                raise HTTPException(400, "Valore non valido")
+            vals["auto"] = body["auto"]
+        if "pin" in body and not body["pin"]:
+            vals["pin"] = None  # bloccare si fa installando una versione scelta
+        PT.set_manifest(cfg, slug, **vals)
+        return {"ok": True}
 
     @app.post("/api/ports/manual")
     def api_ports_manual(body: dict = Body(...)):
@@ -261,7 +344,8 @@ def register(app, cfg, lib, launcher, start_store_job):
             return {"ask": "window"}
         try:
             launcher.launch_pc(f"windows/ports:{slug}", m.get("name") or slug,
-                               {"type": "exe", "target": str(exe), "args": [], "cwd": str(folder), "window": mode},
+                               {"type": "exe", "target": str(exe), "args": [], "cwd": str(folder), "window": mode,
+                                "env": PT.LAUNCH_ENV},
                                str(folder), "Port e app", slug)
         except LaunchError as e:
             raise HTTPException(409, str(e)) from e
@@ -313,14 +397,21 @@ def register(app, cfg, lib, launcher, start_store_job):
 
     @app.post("/api/ports/{slug}/rom")
     def api_port_rom(slug: str, body: dict = Body(...)):
-        """Prima configurazione: copia nella cartella del port la ROM della libreria con l'hash richiesto."""
+        """Prima configurazione: copia nella cartella del port la ROM della libreria (o il file scelto, `path`)
+        con l'hash richiesto; una ROM N64 .v64/.n64 viene convertita in .z64."""
         m = _port_or_404(slug)
         links = _port_links()
         e = next((x for x in links.get("catalog", {}).get("items") or [] if x["slug"] == slug), {})
         sf = next((x for x in (e.get("launcher") or {}).get("setupFiles") or [] if x.get("id") == body.get("id")), None)
         if not sf:
             raise HTTPException(404, "File richiesto sconosciuto")
-        paths = [Path(f) for g in links["by_slug"].get(slug, []) for f in g.get("files") or []]
+        if body.get("path"):  # file scelto a mano: vale lo stesso controllo dell'hash
+            pick = Path(str(body["path"]).strip().strip('"'))
+            if not pick.is_file():
+                raise HTTPException(400, I.tr("s.ports.romPickMissing"))
+            paths = [pick]
+        else:
+            paths = [Path(f) for g in links["by_slug"].get(slug, []) for f in g.get("files") or []]
         if not paths:
             raise HTTPException(404, "Nella libreria non c'e' la ROM di questo gioco")
         hit = PT.find_rom(sf, paths)
@@ -341,8 +432,9 @@ def register(app, cfg, lib, launcher, start_store_job):
             if d and not Path(d).is_absolute():
                 raise HTTPException(400, "Indica un percorso completo (es. D:\\Ports)")
             vals["ports_dir"] = d or None
-        if "token" in body:
-            PC.set(cfg, "github_token", (body.get("token") or "").strip() or None)  # per profilo
+        for field, key in (("token", "github_token"), ("gitlab_token", "gitlab_token"), ("forgejo_token", "forgejo_token")):
+            if field in body:
+                PC.set(cfg, key, (body.get(field) or "").strip() or None)  # per profilo
         if "auto" in body:
             vals["ports_auto_update"] = bool(body.get("auto"))
         if "short_dir" in body:
@@ -353,7 +445,7 @@ def register(app, cfg, lib, launcher, start_store_job):
         C.save_settings(cfg, app=vals)
         if "ports_dir" in vals:
             _refresh_ports_store()
-        return {"dir": str(PT.ports_dir(cfg)), "token": bool(PT._token(cfg)), "auto": bool(cfg.app.get("ports_auto_update")),
+        return {"dir": str(PT.ports_dir(cfg)), "token": bool(PT._token(cfg)), "tokens": {k: bool(v) for k, v in PT._tokens(cfg).items()}, "auto": bool(cfg.app.get("ports_auto_update")),
                 "short_dir": cfg.app.get("ports_short_dir") or ""}
 
     return _port_links

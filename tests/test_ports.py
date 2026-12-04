@@ -5,11 +5,13 @@ Esegui: python tests/test_ports.py
 """
 import hashlib
 import io
+import json
 import os
 import sys
 import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -23,6 +25,16 @@ from pozzo.cache import Cache  # noqa: E402
 from pozzo.library.build import build  # noqa: E402
 
 ROM = b"N64ROM" * 2000
+_REAL_FETCH = PT._fetch_catalog  # altri test la sostituiscono (pytest li esegue nello stesso processo)
+_REAL_RELEASES = PT.releases
+
+
+def _fresh(cl, force: bool = True) -> dict:
+    """«↻ Aggiorna» (o prima apertura): il catalogo si scarica in background, mai dentro la richiesta; si aspetta la fine."""
+    cl.get("/api/ports" + ("?force=1" if force else ""))
+    while cl.get("/api/ports/refreshing").json()["refreshing"]:
+        time.sleep(0.05)
+    return cl.get("/api/ports").json()
 
 
 def test_assets():
@@ -85,12 +97,12 @@ def test_install_update_rom(tmp: Path):
     PT.releases = lambda provider, repo, token="": [{"tag": release["v"], "prerelease": False, "url": "u",
                                                      "assets": [{"name": "Snow-windows-x64.zip", "url": "z", "size": 0}]}]
     PT.catalog_releases = lambda cache, slug: []  # niente rete: nessuna release «verificata» da confrontare
-    PT._fetch_catalog = lambda: [entry]  # «↻ Aggiorna» rilegge il catalogo: niente rete nei test
+    PT._fetch_catalog = lambda progress=None: [entry]  # «↻ Aggiorna» rilegge il catalogo: niente rete nei test
     PT._download = lambda url, dest, progress=None, token="": Path(dest).write_bytes(builds[release["v"]])
 
     app = create_app(cfg)
     with TestClient(app) as cl:
-        d = cl.get("/api/ports").json()
+        d = _fresh(cl, False)
         it = d["items"][0]
         assert it["roms"] and it["roms"][0]["title"] == "Snow Game" and not it["installed"], it
         assert it["type"] == "port", it  # il catalogo puo' avere anche giochi ed emulatori
@@ -135,17 +147,22 @@ def test_install_update_rom(tmp: Path):
         r = cl.post("/api/ports/snow-recomp/rom", json={"id": "rom"})
         assert r.status_code == 200 and (folder / "rom.z64").read_bytes() == ROM, r.text
         print("ok  prima configurazione: ROM della libreria copiata dopo il controllo dell'hash")
+        bad = folder.parent / "altra.z64"
+        bad.write_bytes(b"x" * 64)
+        r = cl.post("/api/ports/snow-recomp/rom", json={"id": "rom", "path": str(bad)})
+        assert r.status_code == 400 and (folder / "rom.z64").read_bytes() == ROM, r.text
+        print("ok  ROM scelta a mano: hash sbagliato rifiutato, la copia buona resta")
 
         (folder / "save" / "slot1.sav").parent.mkdir()
         (folder / "save" / "slot1.sav").write_text("partita")
         release["v"] = "2.0"
-        d = cl.get("/api/ports?force=1").json()
+        d = _fresh(cl)
         assert d["items"][0]["installed"]["update"] and d["items"][0]["installed"]["latest"] == "2.0", d["items"][0]
         cl.post("/api/ports/snow-recomp/update", json={})
         assert wait()["status"] == "done"
         assert (folder / "snow.exe").read_text() == "exe2" and not (folder / "crashpad_handler.exe").exists()
         assert (folder / "save" / "slot1.sav").read_text() == "partita" and (folder / "rom.z64").exists(), "file dell'utente conservati"
-        assert (PT.ports_dir(cfg) / ".backup" / "SnowRecomp" / "snow.exe").read_text() == "exe1", "copia di sicurezza"
+        assert (PT.ports_dir(cfg) / ".backup" / "SnowRecomp@1.0" / "snow.exe").read_text() == "exe1", "copia di sicurezza"
         assert not cl.get("/api/ports").json()["items"][0]["installed"]["update"]
         print("ok  aggiornamento: copia di sicurezza, salvataggi e ROM conservati, file vecchi tolti")
 
@@ -157,8 +174,23 @@ def test_install_update_rom(tmp: Path):
         release["v"] = "3.0"
         builds["3.0"] = builds["2.0"]
         cl.post("/api/ports/snow-recomp/skip", json={"version": "3.0"})
-        assert not cl.get("/api/ports?force=1").json()["items"][0]["installed"]["update"], "versione saltata"
+        assert not _fresh(cl)["items"][0]["installed"]["update"], "versione saltata"
         print("ok  «salta questa versione»; salvataggi del port = file non della release")
+
+        # torna alla versione tenuta: i salvataggi di adesso la seguono, resta bloccata (niente aggiornamento)
+        (folder / "save" / "slot1.sav").write_text("partita 2")
+        v = cl.get("/api/ports/snow-recomp/versions").json()
+        assert v["kept"] == ["1.0"] and v["current"] == "2.0", v
+        assert cl.post("/api/ports/snow-recomp/rollback", json={"version": "1.0"}).status_code == 200
+        assert wait()["status"] == "done"
+        assert (folder / "snow.exe").read_text() == "exe1" and (folder / "save" / "slot1.sav").read_text() == "partita 2"
+        it = _fresh(cl)["items"][0]["installed"]
+        assert it["version"] == "1.0" and it["pin"] == "1.0" and not it["update"], it
+        assert cl.post("/api/ports/snow-recomp/prefs", json={"pin": None, "auto": False}).status_code == 200
+        it = _fresh(cl)["items"][0]["installed"]
+        assert it["update"] and it["auto"] is False, it
+        assert PT.update_all(cfg, Cache(cfg.cache), default=True) == [], "auto spento per questo port"
+        print("ok  versioni tenute: ritorno a 1.0 con i salvataggi, bloccata, sblocco e auto-aggiornamento per port")
 
     try:
         PT._inside(folder, "../fuori.txt")
@@ -224,7 +256,7 @@ def test_catalogo_irraggiungibile_niente_loop(tmp: Path):
     PT._MEM.clear()
     old, calls = PT._fetch_catalog, []
 
-    def boom():
+    def boom(progress=None):
         calls.append(1)
         raise PT.httpx.ConnectError("offline")
     PT._fetch_catalog = boom
@@ -244,6 +276,166 @@ def test_catalogo_irraggiungibile_niente_loop(tmp: Path):
         PT._MEM.clear()
     print("ok  catalogo non scaricabile: un solo tentativo in background, niente ridisegno continuo della pagina")
 
+
+def test_paginazione_catalogo():
+    """Pagina 1 senza cursore (l'API risponde 400 a cursor vuoto), pagine unite, pagina lenta ritentata, poi l'altro host."""
+    old, seen = PT._get, []
+    pages = {"": {"items": [{"slug": "a"}], "nextCursor": "c2"}, "c2": {"items": [{"slug": "b"}], "nextCursor": "c3"},
+             "c3": {"items": [{"slug": "c"}], "isDone": True}}
+
+    def fake(url, params=None, token="", timeout=20):
+        seen.append((url.split("/api")[0], dict(params)))
+        if "cursor" in params and not params["cursor"]:
+            raise AssertionError("cursore vuoto inviato")
+        if url.startswith(PT.API[0]) and params.get("cursor") == "c3":
+            raise PT.httpx.ReadTimeout("lenta")  # primo host: la pagina 3 non arriva nemmeno ritentata
+        return pages[params.get("cursor", "")]
+    PT._get = fake
+    try:
+        prog = []
+        assert [i["slug"] for i in _REAL_FETCH(lambda n, items: prog.append(n))] == ["a", "b", "c"]
+        assert "cursor" not in seen[0][1]
+        assert sum(1 for h, p in seen if h == PT.API[0].split("/api")[0] and p.get("cursor") == "c3") == 2  # ritentata
+        assert any(h == PT.API[1].split("/api")[0] for h, _ in seen) and prog[-1] == 3
+    finally:
+        PT._get = old
+    print("ok  catalogo: niente cursore vuoto, pagine unite, pagina lenta ritentata e poi l'altro host")
+
+
+def test_rom_n64_ordini(tmp: Path):
+    """Una ROM .v64/.n64 vale come la .z64 richiesta (stesso hash dopo la conversione) e si copia in ordine z64."""
+    import array
+    z = bytearray(0x1000)
+    z[0:4] = bytes([0x80, 0x37, 0x12, 0x40])
+    z[0x20:0x2A] = b"SNOW GAME "
+    z[0x3B:0x3F] = b"NSGE"
+    z = bytes(z)
+    sha = hashlib.sha1(z).hexdigest()
+    sf = {"destination": "rom.z64", "extensions": ["z64"], "accepted": [{"algo": "sha1", "value": sha}, {"algo": "crc32", "value": "0"}]}
+    for kind, code in (("v64", "H"), ("n64", "I")):
+        a = array.array(code, z)
+        a.byteswap()
+        src = tmp / f"gioco.{kind}"
+        src.write_bytes(a.tobytes())
+        assert PT.n64_info(src.read_bytes()) == {"name": "SNOW GAME", "id": "NSGE"}
+        hit = PT.find_rom(sf, [src])
+        assert hit == (src, ""), (kind, hit)
+        out = PT.setup_rom(tmp / "port", sf, *hit)
+        assert out.read_bytes() == z and src.read_bytes() == a.tobytes(), "convertita, originale intatto"
+        zp = tmp / f"gioco_{kind}.zip"
+        with zipfile.ZipFile(zp, "w") as zf:
+            zf.writestr(f"gioco.{kind}", a.tobytes())
+        assert PT.find_rom(sf, [zp]) == (zp, f"gioco.{kind}") and PT.setup_rom(tmp / "port", sf, zp, f"gioco.{kind}").read_bytes() == z
+    crc = {"accepted": [{"algo": "crc32", "value": f"{zlib.crc32(z) & 0xFFFFFFFF:08x}"}]}
+    assert PT.find_rom(crc, [tmp / "gioco.n64"]), "anche il CRC32 (i recomp lo indicano spesso)"
+    print("ok  ROM N64 v64/n64: stesso hash della z64, convertita nella copia, CRC32 accettato")
+
+
+def test_catalogo_locale_senza_doppioni(tmp: Path):
+    """Lista curata + cataloghi dell'utente uniti a Quiver: lo stesso progetto compare una volta sola."""
+    (tmp / "config.toml").write_text('[paths]\nroms = "roms"\ncache = "cache"\n[scrape]\nsources = []\n', encoding="utf-8")
+    cfg = config.load(tmp / "config.toml")
+    PT._MEM.clear()
+    cur = {e["slug"]: e for e in PT.local_entries(cfg)}
+    assert "pozzo-zelda64recomp" in cur and cur["pozzo-2ship"]["pozzo"]["kind"] == "decomp"
+    assert cur["pozzo-zelda64recomp"]["pozzo"]["setup"] == "in-app" and cur["pozzo-zelda64recomp"]["pozzo"]["kind"] == "recomp"
+    cats = PT.ports_dir(cfg) / "catalogs"
+    cats.mkdir()
+    (cats / "rotto.json").write_text("{non json", encoding="utf-8")
+    (cats / "mio.json").write_text(json.dumps({"items": [
+        {"slug": "mio-gioco", "name": "Mio Gioco", "consoles": ["snes"], "project": {"provider": "github", "repository": "io/mio"}},
+        {"slug": "pozzo-zelda3", "name": "Zelda 3 (mio)", "consoles": ["snes"], "project": {"provider": "github", "repository": "io/z3"}},
+        {"slug": "senza-repo", "name": "X"},
+        {"slug": "altro-fork", "name": "Altro gioco", "consoles": ["n64"], "distinct": True,
+         "project": {"provider": "github", "repository": "io/altro-fork"}}]}), encoding="utf-8")
+    quiver = {"time": 1, "items": [{"slug": "2ship2harkinian", "name": "2 Ship 2 Harkinian", "consoles": ["n64"], "launcher": {}},
+                                  {"slug": "altro", "name": "Altro gioco", "consoles": ["n64"]}]}
+    items = PT.with_local(cfg, quiver)["items"]
+    slugs = [i["slug"] for i in items]
+    assert "pozzo-2ship" not in slugs and len(slugs) == len(set(slugs)), "stesso progetto: una sola scheda"
+    assert "altro-fork" in slugs and "pozzo" not in next(i for i in items if i["slug"] == "altro"), \
+        "distinct: repository diverso, stesso nome = un altro progetto, non si fonde"
+    assert any(e["slug"].startswith("pozzo-x-") for e in PT.local_entries(cfg)), "port dalle altre liste"
+    two = next(i for i in items if i["slug"] == "2ship2harkinian")
+    assert two["pozzo"]["kind"] == "decomp" and two["pozzo"]["repository"] == "HarbourMasters/2ship2harkinian"
+    assert "mio-gioco" in slugs and "senza-repo" not in slugs
+    assert next(i for i in items if i["slug"] == "pozzo-zelda3")["name"] == "Zelda 3 (mio)", "vince il catalogo dell'utente"
+    assert PT.with_local(cfg, quiver) is PT.with_local(cfg, quiver), "unione in memoria finche' nulla cambia"
+    PT._MEM.clear()
+    print("ok  lista curata e cataloghi dell'utente: niente doppioni con Quiver, file rotto saltato, vince l'utente")
+
+
+def test_token_per_provider():
+    """Ogni provider riceve il suo token, nel formato della sua API; GitHub non riceve quello degli altri."""
+    seen = []
+
+    class R:
+        status_code, headers = 200, {}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return []
+    old = PT.httpx.get
+    PT.httpx.get = lambda url, **k: seen.append((url, k["headers"])) or R()
+    try:
+        toks = {"github": "GH", "gitlab": "GL", "forgejo": "FJ"}
+        _REAL_RELEASES("gitlab", "a/b", toks)
+        _REAL_RELEASES("codeberg", "a/b", toks)
+        _REAL_RELEASES("https://git.example.org/api/v1", "a/b", toks)
+        _REAL_RELEASES("github", "a/b", toks)
+        _REAL_RELEASES("gitlab", "a/b", "GH")  # solo il token di GitHub (chiamanti vecchi): a GitLab non va
+    finally:
+        PT.httpx.get = old
+    h = [x[1] for x in seen]
+    assert h[0].get("PRIVATE-TOKEN") == "GL" and "Authorization" not in h[0]
+    assert h[1].get("Authorization") == "token FJ" and h[2].get("Authorization") == "token FJ"
+    assert h[3].get("Authorization") == "Bearer GH" and "PRIVATE-TOKEN" not in h[4] and "Authorization" not in h[4]
+    print("ok  token per provider: GitLab, Codeberg/Forgejo e GitHub ognuno col suo")
+
+
+def test_versione_catalogo_risparmia_github(tmp: Path):
+    """Versione del catalogo uguale a quella dell'installazione: nessuna chiamata a GitHub e nessun aggiornamento
+    inventato; versione cambiata: si legge la release vera."""
+    c = Cache(tmp / "cache")
+    PT._MEM.clear()
+    c.kv_set("ports:catalog", {"v": PT.CATALOG_V, "time": 5, "items": [{"slug": "x", "lastReleaseVersion": "1.0"}]})
+    man = {"slug": "x", "repository": "a/x", "version": "v1.0", "catalog_version": "1.0", "release_url": "u"}
+    calls, old = [], PT.releases
+    PT.releases = lambda *a, **k: calls.append(1) or [{"tag": "v1.1", "prerelease": False, "url": "u2",
+                                                       "assets": [{"name": "x-windows-x64.zip", "url": "z"}]}]
+    try:
+        assert not PT.update_info(c, man)["update"] and not calls, "catalogo invariato: niente rete"
+        c.kv_set("ports:catalog", {"v": PT.CATALOG_V, "time": 6, "items": [{"slug": "x", "lastReleaseVersion": "1.1"}]})
+        PT._MEM.clear()
+        info = PT.update_info(c, man)
+        assert calls == [1] and info["update"] and info["latest"] == "v1.1", info
+        c.kv_set("ports:catalog", {"v": PT.CATALOG_V, "time": 7, "items": [{"slug": "x", "lastReleaseVersion": "1.0"}]})
+        PT._MEM.clear()
+        assert PT.update_info(c, man)["update"], "un aggiornamento gia' visto resta visibile"
+    finally:
+        PT.releases = old
+        PT._MEM.clear()
+        c.close()
+    print("ok  versione del catalogo: GitHub interrogato solo quando cambia, mai aggiornamenti inventati")
+
+
+def test_copia_vecchia_senza_versione(tmp: Path):
+    """Le copie fatte prima delle versioni (Ports\.backup\<cartella>) si possono ripristinare."""
+    (tmp / "config.toml").write_text('[paths]\nroms = "roms"\ncache = "cache"\n[scrape]\nsources = []\n', encoding="utf-8")
+    cfg = config.load(tmp / "config.toml")
+    folder, old = PT.ports_dir(cfg) / "Foo", PT.ports_dir(cfg) / ".backup" / "Foo"
+    for d, v, exe in ((folder, "1.0", "nuovo"), (old, "0.9", "vecchio")):
+        d.mkdir(parents=True)
+        (d / "foo.exe").write_text(exe)
+        PT.write_manifest(d, {"slug": "foo", "name": "Foo", "version": v, "files": ["foo.exe"], "exe": "foo.exe"})
+    (folder / "save.dat").write_text("mio")
+    assert PT.versions_kept(cfg, "foo") == ["0.9"]
+    PT.rollback(cfg, "foo", "0.9", say=lambda m: None)
+    assert (folder / "foo.exe").read_text() == "vecchio" and (folder / "save.dat").read_text() == "mio"
+    assert PT.read_manifest(folder)["pin"] == "0.9" and PT.versions_kept(cfg, "foo") == ["1.0"]
+    print("ok  copia vecchia senza versione: elencata e ripristinabile, salvataggi conservati")
 
 def test_aggiorna_da_solo(tmp: Path):
     """«Aggiorna da solo» installa solo le voci con una versione nuova (quelle saltate restano ferme)."""
@@ -357,6 +549,15 @@ if __name__ == "__main__":
 
     test_assets()
     test_rom_negli_store()
+    test_paginazione_catalogo()
+    test_token_per_provider()
+    for fn in (test_versione_catalogo_risparmia_github, test_copia_vecchia_senza_versione):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            fn(Path(t))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        test_catalogo_locale_senza_doppioni(Path(t))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        test_rom_n64_ordini(Path(t))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         test_estrazione_7z(Path(t))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:

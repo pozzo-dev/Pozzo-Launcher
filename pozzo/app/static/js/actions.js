@@ -56,8 +56,7 @@ function pickCollection(anchor, gameId, current) {
       else await api(`/api/collections/${encodeURIComponent(o.dataset.slug)}/members`, { body: { game: gameId, action: "add" } });
     } catch (err) { return toast(err.message, true); }
     closePopover();
-    await reload(true);
-    if (S.detail?.id === gameId) openDetail(gameId);
+    await reload(true);  // aggiorna anche la scheda aperta
   };
 }
 
@@ -109,7 +108,7 @@ async function setGrp(g, field, value) {
   else g.grp[field] = field === "status" ? value || "" : value ? 1 : 0;
   renderSidebar();
   refreshGrid(true);
-  if (S.detail?.id === g.id) openDetail(g.id);
+  if (S.detail?.id === g.id) openDetail(g.id, true);
 }
 
 /** Le categorie da cui il gioco si puo' togliere: preferiti, giocati di recente, stato e collezioni. */
@@ -172,7 +171,7 @@ function openCtx(e, g) {
   const others = rem.filter((r) => r !== here);
   if (others.length) rows.push({ h: t("h.act.removeFromH") }, ...others.map((r) => ({ l: `✖ ${r.l}`, f: r.f })));
   rows.push("-", { l: grp.hidden ? t("h.act.showAgain") : t("h.act.hideLib"), f: () => setGrp(g, "hidden", !grp.hidden) });
-  if (g.store === "manual") rows.push({ l: "🗑 " + t("h.act.removeLib"), f: () => removeManual(g) });
+  if (g.store === "manual") rows.push({ l: "✏ " + t("f.btn.rename"), f: () => renameManual(g) }, { l: "🗑 " + t("h.act.removeLib"), f: () => removeManual(g) });
 
   const m = document.createElement("div");
   m.id = "ctxmenu";
@@ -192,7 +191,7 @@ function openCtx(e, g) {
       try {
         await api(`/api/game/${g.id}/flag`, { body: { field: "my_rating", value: +star.dataset.n } });
         toast(t("h.act.ratedTo", {n: star.dataset.n, name: g.title}));
-        if (S.detail?.id === g.id) openDetail(g.id);
+        if (S.detail?.id === g.id) openDetail(g.id, true);
       } catch (err) { toast(err.message, true); }
       return;
     }
@@ -206,10 +205,20 @@ function openCtx(e, g) {
 /** Toglie un gioco aggiunto a mano dalla libreria: i file sul disco non vengono toccati. */
 async function removeManual(g) {
   if (!confirm(t("h.act.confirmRemove", {name: g.title}))) return;
-  await api(`/api/manual/${encodeURIComponent(g.key)}`, { method: "DELETE" });
+  await api(`/api/manual/${g.id}`, { method: "DELETE" });
   if (S.detail?.id === g.id) closeDetail();
   await reload(true);
   toast(t("h.act.removed"));
+}
+
+/** Titolo scelto a mano per un gioco aggiunto a mano: copertina e metadati si cercano col nome nuovo. */
+async function renameManual(g) {
+  const title = prompt(t("h.act.renamePrompt"), g.title)?.trim();
+  if (!title || title === g.title) return;
+  await api(`/api/manual/${g.id}`, { method: "PATCH", body: { title } });
+  await reload(true);  // aggiorna anche la scheda aperta
+  toast(t("h.act.renamed", {name: title}));
+  pollManual();
 }
 
 /* ---- immagine scelta a mano: ricerca su Google Immagini (titolo gia' scritto) e indirizzo incollato */
@@ -281,8 +290,7 @@ async function mediaChanged(r, msg) {
   renderMedia($("#md-kind").value);
   toast(msg);
   const g = MD;
-  await reload(true);
-  if (S.detail?.id === g.id) openDetail(g.id);
+  await reload(true);  // aggiorna anche la scheda aperta
 }
 
 async function useMedia(url) {
@@ -400,8 +408,7 @@ async function pollRunning() {
       if (r.status === "error") launchErrorToast(r);
       if (r.status === "finished") {
         toast(t("h.run.ended", {time: fmtTime(r.played)}) + (r.shots ? " · " + t("h.run.shots", {n: r.shots, w: r.shots === 1 ? t("h.run.shot1") : t("h.run.shotN")}) : ""));
-        reload(true);
-        if (S.detail) openDetail(S.detail.id);
+        reload(true);  // aggiorna anche la scheda aperta
       }
     }
   }
@@ -438,11 +445,14 @@ function agKindChanged() {
   $("#ag-pick").hidden = $("#ag-args-lbl").hidden = web;
 }
 
-/** Titolo = nome del file .exe (senza estensione), a meno che l'utente ne abbia scritto uno suo. */
-function agTitleFromExe() {
+/** Titolo proposto dal server (nome del prodotto nell'exe o cartella del gioco), a meno che l'utente ne abbia scritto uno suo. */
+async function agTitleFromExe() {
   const t = $("#ag-title");
-  if ($("#ag-kind").value === "browser" || (t.value && t.dataset.auto !== t.value)) return;
-  const name = $("#ag-exe").value.trim().replace(/^"|"$/g, "").split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+  const exe = $("#ag-exe").value.trim();
+  if ($("#ag-kind").value === "browser" || !exe || (t.value && t.dataset.auto !== t.value)) return;
+  let name;
+  try { ({ title: name } = await api(`/api/manual/title?exe=${encodeURIComponent(exe)}`)); } catch { return; }
+  if (t.value && t.dataset.auto !== t.value) return;  // l'utente ha scritto nel frattempo
   t.value = name;
   t.dataset.auto = name;
 }
@@ -475,7 +485,6 @@ async function pollManual() {
   try { r = await api("/api/manual/state"); } catch { return; }
   if (r.busy) { manualTimer = setTimeout(pollManual, 1000); return; }
   await reload(true);
-  if (S.detail) openDetail(S.detail.id);
 }
 
 /* ---- immagini delle collezioni */
@@ -509,7 +518,7 @@ async function pollImgs(started = false) {
   const run = js.status === "running";
   $("#imgs-start").disabled = run || !js.missing;
   $("#imgs-stop").hidden = !run;
-  if (imgsRunning && !run) { await reload(true); if (S.detail) openDetail(S.detail.id); } // appena finita: copertine nella griglia
+  if (imgsRunning && !run) await reload(true); // appena finita: copertine nella griglia
   imgsRunning = run;
   if (run && settingsOpen()) imgsTimer = setTimeout(pollImgs, 2000);
 }

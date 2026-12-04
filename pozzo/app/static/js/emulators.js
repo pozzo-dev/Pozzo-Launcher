@@ -151,7 +151,7 @@ async function saveEmu(body) {
     SET.extraEmus = [];
     renderEmu(SET.emu);
     toast(t("i.emu.saved"));
-    if (S.detail) openDetail(S.detail.id);
+    if (S.detail) openDetail(S.detail.id, true);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -191,6 +191,18 @@ async function reload(keepScroll) {
   if (S.view.type === "collection" && !S.collBySlug.has(S.view.id)) S.view = { type: "all" };
   renderSidebar();
   refreshGrid(keepScroll);
+  refreshOpenDetail();
+}
+
+/** Dopo ogni ricaricamento la scheda aperta mostra i dati nuovi (titolo, copertina, stato): le modifiche si vedono subito.
+    Non mentre si scrive dentro la scheda: il testo in corso andrebbe perso. */
+function refreshOpenDetail() {
+  const id = S.detail?.id;
+  if (id == null || !$("#detail").classList.contains("open")) return;
+  if (!S.byId.has(id)) return closeDetail();  // gioco tolto dalla libreria
+  const a = document.activeElement;
+  if (a && $("#detail").contains(a) && a.matches("input, textarea, select, [contenteditable]")) return;
+  openDetail(id, true);
 }
 
 /* dettagli per console (consiglio, BIOS, preset) e salti della barra delle sezioni */

@@ -701,3 +701,49 @@ GS.hotLoadPlugin = async (id) => {
     return false;
   }
 };
+
+/* ---- barra Filtra / Ordina delle pagine (Port, Giochi gratis, Obiettivi, Migliori giochi): stessi gruppi e stili
+   della barra della libreria, cosi' ogni pagina si usa allo stesso modo. Ogni <select> ha data-f (filtro) o data-sort. */
+function toolSelect(attr, label, opts, value) {
+  return `<select ${attr} aria-label="${esc(label)}" title="${esc(label)}" class="${attr.startsWith("data-f") && value ? "on" : ""}">${opts.map(([v, l]) =>
+    `<option value="${esc(v)}"${String(v) === String(value) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+}
+
+/** HTML della barra: ricerca (facoltativa), gruppo Filtra con Azzera, gruppo Ordina, conteggio e azioni della pagina. */
+function pageTools({ search = null, filters = [], sort = "", count = true, actions = "" }) {
+  return `<div class="page-tools">
+    ${search ? `<input class="tb-search" type="search" data-tool="q" placeholder="${t("i.common.search")}" aria-label="${t("i.common.search")}" value="${esc(search.value || "")}" autocomplete="off">` : ""}
+    ${filters.filter(Boolean).length ? `<div class="tb-group" role="group" aria-label="${t("a.toolbar.filters")}"><span class="tb-lbl">${t("a.toolbar.filter")}</span>${filters.join("")}
+      <button type="button" class="tb-reset" data-tool="reset" title="${t("b.tools.resetTitle")}" hidden><span aria-hidden="true">✕</span> ${t("a.toolbar.reset")}</button></div>` : ""}
+    ${sort ? `<div class="tb-group" role="group" aria-label="${t("a.toolbar.sortGroup")}"><span class="tb-lbl">${t("a.toolbar.sort")}</span>${sort}</div>` : ""}
+    ${count ? `<span class="tb-count" data-tool="count" aria-live="polite"></span>` : ""}${actions}</div>`;
+}
+
+/** Dopo ogni filtro: Azzera visibile solo con qualcosa di attivo, conteggio «n di tot» (o «tot voci»). */
+function pageToolsState(root, shown, total, active) {
+  const num = (n) => Number(n).toLocaleString(GSI18n.lang);
+  const r = root.querySelector('[data-tool="reset"]');
+  if (r) r.hidden = !active;
+  const c = root.querySelector('[data-tool="count"]');
+  if (c) c.textContent = active ? t("b.tools.countOf", { n: num(shown), tot: num(total) }) : t("b.tools.count", { n: num(total) });
+}
+
+/** Collega la barra: onFilter(chiave, valore) per i menu data-f, onSort(valore), onSearch(testo), onReset().
+    Azzera rimette i menu a "" e svuota la ricerca; il focus torna alla ricerca (il pulsante sparisce). */
+function wirePageTools(root, { onFilter, onSort, onSearch, onReset }) {
+  const bar = root.querySelector(".page-tools");
+  if (!bar) return;
+  bar.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches("select[data-f]")) { el.classList.toggle("on", !!el.value); onFilter?.(el.dataset.f, el.value); }
+    else if (el.matches("select[data-sort]")) onSort?.(el.value);
+  });
+  bar.querySelector('[data-tool="q"]')?.addEventListener("input", (e) => onSearch?.(e.target.value));
+  bar.querySelector('[data-tool="reset"]')?.addEventListener("click", () => {
+    bar.querySelectorAll("select[data-f]").forEach((el) => { el.value = ""; el.classList.remove("on"); });
+    const q = bar.querySelector('[data-tool="q"]');
+    if (q) q.value = "";
+    onReset?.();
+    (q || bar.querySelector("select"))?.focus();
+  });
+}

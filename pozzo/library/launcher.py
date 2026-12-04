@@ -615,6 +615,27 @@ XINPUT_BACK, XINPUT_START, XINPUT_RB, XINPUT_LB = 0x0020, 0x0010, 0x0200, 0x0100
 
 # applicazione da avviare insieme al gioco (es. il deck tracker di Hearthstone): programma, argomenti, "1" = chiudila a fine partita
 COMPANION_KEYS = ("companion", "companion_args", "companion_close")
+
+
+def companion_cmds(pr: dict) -> list[tuple[str, list[str]]]:
+    """App abbinate: una per riga, «"percorso/app.exe" argomenti». companion_args vale per la prima (profili vecchi)."""
+    import shlex
+    out = []
+    for line in (x.strip() for x in (pr.get("companion") or "").splitlines()):
+        if not line:
+            continue
+        m = re.match(r'"([^"]+)"\s*(.*)', line)
+        exe, rest = (m.group(1), m.group(2)) if m else (line, "")
+        if not m and not Path(line).is_file():  # senza virgolette: il percorso esistente piu' lungo, poi gli argomenti
+            cut = next((j for j in range(len(line) - 1, 0, -1) if line[j] == " " and Path(line[:j]).is_file()), None)
+            if cut:
+                exe, rest = line[:cut], line[cut + 1:]
+        if not out and pr.get("companion_args"):
+            rest = f"{rest} {pr['companion_args']}".strip()
+        out.append((exe, [a.strip('"') for a in shlex.split(rest, posix=False)]))
+    return out
+
+
 PRESET_KEY = "preset"  # preset impostazioni emulatore: non e' un profilo di emulatore personalizzato
 SCRIPT_KEYS = ("before", "after")  # script prima/dopo il gioco: in cfg.app["launch"] (tutti i giochi) e nel profilo del gioco
 # processo del launcher di ogni store, chiuso a fine partita se l'aveva aperto il gioco (cfg.app["launch"]["close_launcher"])
@@ -807,6 +828,20 @@ def _procs_named(name: str) -> list:
         if (p.info.get("name") or "").lower() == name:
             out.append(p)
     return out
+
+
+def _kill_tree(pid: int):
+    """Termina un processo e tutti i suoi figli (app abbinata rimasta fuori dal Job)."""
+    try:
+        import psutil
+        p = psutil.Process(pid)
+        for c in [*p.children(recursive=True), p]:
+            try:
+                c.terminate()
+            except psutil.Error:
+                pass
+    except Exception:  # psutil assente o processo gia' uscito
+        pass
 
 
 def close_launcher(name: str):
@@ -1014,7 +1049,6 @@ class Launcher:
         self._frozen: list[int] = []  # PID sospesi dalla pausa
         self._pause_t0: float | None = None
         self._paused_total = 0.0  # secondi in pausa nella sessione: non contano come tempo di gioco
-        self._comp_pid = None
         self._fg = None  # foreground.Watcher della sessione
         self._mp = None  # magpie.Scaler della sessione
         self._t0, self._recorded = 0.0, False
@@ -1110,13 +1144,12 @@ class Launcher:
             pause_held = pause_combo
             time.sleep(0.05)
 
-    def _wait_proc(self, proc, job=None, comp=None):
+    def _wait_proc(self, proc, job=None):
         """Aspetta la fine del processo (o del Job: finche' resta un figlio), ma si ferma subito se l'utente preme «Chiudi gioco»."""
         def alive():
             if not job:
                 return proc.poll() is None
-            # shortcut: l'app abbinata conta 1 nel Job; i suoi figli tengono viva la partita, usare un Job a parte se serve
-            return job.active() > (1 if comp and comp.poll() is None else 0)
+            return job.active() > 0  # le app abbinate stanno in un Job a parte
         while alive() and not self._stop_evt.is_set():
             self._stop_evt.wait(0.5)
         proc and proc.poll()  # con il Job non si interroga il processo: senza poll() returncode resta None (crash scambiato per uscita normale)
@@ -1184,7 +1217,7 @@ class Launcher:
             track = getattr(self, "_track", None)
             if track and Path(track).is_dir():
                 pids.update(p.pid for p in self._game_procs(track))
-        return sorted(pids - {os.getpid(), self._comp_pid})  # Pozzo e l'app abbinata restano attivi
+        return sorted(pids - {os.getpid()})  # Pozzo resta attivo (le app abbinate hanno un Job a parte)
 
     def pause(self, focus_launcher: bool = True) -> bool:
         """Congela il gioco (e i suoi figli): niente CPU/GPU, anche senza pausa nel gioco. Il tempo di gioco si ferma.
@@ -1461,27 +1494,36 @@ class Launcher:
             self._set(message=f"Automazioni: {type(e).__name__}: {e}")
 
     def _companion(self, key: str, job=None):
-        """Avvia (staccata) l'applicazione abbinata al gioco, se c'e'. Un errore non blocca il gioco."""
-        import shlex
-        pr = self.profile_of(key) or {}
-        self._comp_pid = None
-        if not pr.get("companion"):
+        """Avvia le app abbinate al gioco in un Job tutto loro: a fine partita si chiudono con i loro figli
+        (es. Update.exe che apre il deck tracker e poi esce) e non tengono «in esecuzione» il gioco. Un errore non blocca il gioco."""
+        cmds = companion_cmds(self.profile_of(key) or {})
+        if not cmds:
             return None
-        try:
-            args = [a.strip('"') for a in shlex.split(pr.get("companion_args") or "", posix=False)]
-            proc = subprocess.Popen([pr["companion"], *args], cwd=str(Path(pr["companion"]).parent),
-                                    start_new_session=bool(job) and sys.platform != "win32")
-            if job:
-                job.add(proc)
-            self._comp_pid = proc.pid
-            return proc
-        except Exception as e:
-            self._set(message=f"Applicazione abbinata non avviata ({type(e).__name__}): {pr['companion']}")
-            return None
+        cj, procs = _Job.new(), []
+        for exe, args in cmds:
+            try:
+                proc = subprocess.Popen([exe, *args], cwd=str(Path(exe).parent), start_new_session=sys.platform != "win32")
+            except Exception as e:
+                self._set(message=f"Applicazione abbinata non avviata ({type(e).__name__}): {exe}")
+                continue
+            if not (cj and cj.add(proc)):
+                proc._pz_loose = True  # fuori dal Job: a fine partita si chiude l'albero dei processi
+            procs.append(proc)
+        return (cj, procs) if procs else (cj and cj.close())
 
-    def _end_companion(self, proc, key: str):
-        if proc and (self.profile_of(key) or {}).get("companion_close") and proc.poll() is None:
-            proc.terminate()
+    def _end_companion(self, comp, key: str):
+        """Chiude le app abbinate (salvo «lasciale aperte» nel profilo)."""
+        if not comp:
+            return
+        cj, procs = comp
+        try:
+            if (self.profile_of(key) or {}).get("companion_close") != "0":
+                cj and cj.kill()
+                for proc in procs:
+                    if getattr(proc, "_pz_loose", False) and proc.poll() is None:
+                        _kill_tree(proc.pid)
+        finally:
+            cj and cj.close()  # senza kill il Job si chiude e le app restano aperte
 
     _game_procs = staticmethod(archiverun.procs_in)
 
@@ -1527,6 +1569,7 @@ class Launcher:
                     open_uri(target)
                     return None
                 return subprocess.Popen([target, *args], cwd=launch.get("cwd") or str(Path(target).parent),
+                                        env={**os.environ, **launch["env"]} if launch.get("env") else None,
                                         start_new_session=bool(job) and sys.platform != "win32")
 
             proc = start()
@@ -1545,7 +1588,7 @@ class Launcher:
             self._set(status="running", message=target)
             seen = True  # senza cartella da controllare non si sa: si conta come prima
             if not via_launcher:
-                self._wait_proc(proc, job, comp)  # gioco avviato direttamente: si aspetta il suo processo (e i figli, nel Job)
+                self._wait_proc(proc, job)  # gioco avviato direttamente: si aspetta il suo processo (e i figli, nel Job)
             elif track and Path(track).is_dir():
                 # avviato tramite launcher: si controlla che il gioco parta davvero, altrimenti si riprova
                 # (start() riapre il launcher se nel frattempo e' stato chiuso).
@@ -1707,7 +1750,7 @@ class Launcher:
                 if full:  # rete di sicurezza per ogni emulatore: se la finestra non copre lo schermo, ci pensa Pozzo
                     threading.Thread(target=set_window_mode, args=(str(Path(pl["exe"]).parent), "fullscreen"),
                                      kwargs={"root_pid": proc.pid}, daemon=True).start()
-                self._wait_proc(proc, job, comp)
+                self._wait_proc(proc, job)
                 played = self.played_since(t0)
                 code = proc.returncode
                 stopped = self._stop_evt.is_set()  # «Chiudi gioco»: non e' un crash, qualunque sia il codice

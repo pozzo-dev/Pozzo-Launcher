@@ -60,9 +60,12 @@ versioni). I campi vuoti usano le impostazioni della console:
 - argomenti al posto di quelli predefiniti;
 - argomenti aggiuntivi, messi prima del file del gioco (per esempio `-f` per lo schermo intero);
 - **script prima dell'avvio** e **script dopo la chiusura** (vedi sotto);
-- **app da avviare insieme al gioco**: un eseguibile con i suoi argomenti e l'opzione **Chiudi l'app quando il gioco
-  finisce**. Serve per i programmi che devono girare accanto al gioco, per esempio un deck tracker su Hearthstone o un
-  overlay di statistiche: si avvia con il gioco e, se vuoi, si chiude con lui.
+- **app abbinate**: una o più app da avviare insieme al gioco, una per riga (`"C:\percorso\app.exe" argomenti`).
+  Servono per i programmi che devono girare accanto al gioco, per esempio un deck tracker su Hearthstone o un overlay di
+  statistiche. Quando il gioco finisce (e il suo launcher, se il gioco ne usa uno) si chiudono **insieme alle finestre
+  che hanno aperto**, salvo se togli la spunta **Chiudi le app quando il gioco finisce**.
+
+Le sezioni Script, Automazioni e Controller restano chiuse finché non contengono qualcosa.
 
 Per i giochi PC il profilo contiene i due script e l'app di accompagnamento: il gioco si avvia sempre come prevede il
 suo store.
@@ -132,7 +135,8 @@ Nel dettaglio di un gioco, **🖥 Collegamento sul desktop** crea un collegament
 dell'eseguibile per i giochi PC avviati da un `.exe`, altrimenti ricavata dalla copertina (anche per i giochi avviati
 dal client dello store, come Riot o Battle.net, così non compare l'icona del client). Il collegamento avvia il gioco **tramite
 Pozzo Launcher**: valgono emulatore, profilo e script, e il tempo di gioco viene registrato come quando lo avvii
-dall'app. Non è disponibile per i giochi degli store online, che non sono installati.
+dall'app, senza aprire nessuna finestra del terminale. Non è disponibile per i giochi degli store online, che non sono
+installati.
 
 ## Avviare un gioco
 

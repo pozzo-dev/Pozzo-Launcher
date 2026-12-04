@@ -371,6 +371,9 @@ class UserData:
     def delete_manual(self, mid: int):
         self._exec("DELETE FROM manual_games WHERE id=?", (mid,))
 
+    def rename_manual(self, mid: int, title: str):
+        self._exec("UPDATE manual_games SET title=? WHERE id=?", (title.strip(), mid))
+
     def edit_membership(self, slug: str, key: str, action: str):
         assert action in ("add", "remove")
         self._exec("INSERT OR REPLACE INTO collection_edits VALUES(?, ?, ?)", (slug, key, action))

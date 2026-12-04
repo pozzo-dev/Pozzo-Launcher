@@ -208,6 +208,11 @@ def test_shortcut(tmp: Path):
     from pozzo.library import shortcut as SC
     assert SC.file_name('Zelda: Ocarina of Time? "3D"') == "Zelda Ocarina of Time 3D"
     assert SC.split_cmd('"C:\\a b\\cli.exe" -c "x y"') == ("C:\\a b\\cli.exe", '-c "x y"')
+    # pozzo-cli.exe aprirebbe un terminale: si usa PozzoLauncher.exe (se c'e')
+    (tmp / "pozzo-cli.exe").write_bytes(b"")
+    assert SC.no_console(str(tmp / "pozzo-cli.exe")) == str(tmp / "pozzo-cli.exe")
+    (tmp / "PozzoLauncher.exe").write_bytes(b"")
+    assert SC.no_console(str(tmp / "pozzo-cli.exe")) == str(tmp / "PozzoLauncher.exe")
     if sys.platform == "win32":
         saved = SC.desktop_dir
         SC.desktop_dir = lambda: tmp
@@ -217,6 +222,34 @@ def test_shortcut(tmp: Path):
         finally:
             SC.desktop_dir = saved
     print("ok  collegamento sul desktop")
+
+
+def test_companion_apps(tmp: Path):
+    """App abbinate: piu' righe; a fine partita si chiudono anche i figli rimasti soli (es. Update.exe che apre il tracker ed esce)."""
+    import time
+    import psutil
+    exe = Path(sys.executable)
+    pr = {"companion": f'"{exe}" -c pass\n{exe} --version', "companion_args": "-X utf8"}
+    assert L.companion_cmds(pr) == [(str(exe), ["-c", "pass", "-X", "utf8"]), (str(exe), ["--version"])]
+    assert L.companion_cmds({"companion": "\n  \n"}) == []
+
+    spawner, pidf = tmp / "spawn.py", tmp / "pid.txt"
+    spawner.write_text("import subprocess, sys, pathlib\n"
+                       "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                       "pathlib.Path(sys.argv[1]).write_text(str(p.pid))\n", encoding="utf-8")
+    prof = {"companion": f'"{exe}" "{spawner}" "{pidf}"'}
+    ln = L.Launcher(C.Config(), FakeUser(), profile_of=lambda key: prof)
+    t0 = time.time()
+    ln.launch_pc("manual:c", "Con tracker", {"type": "exe", "target": sys.executable, "args": ["-c", "import time; time.sleep(2)"]}, "", "manual")
+    while ln.state.get("status") != "finished" and time.time() - t0 < 20:
+        time.sleep(0.1)
+    assert ln.state.get("status") == "finished" and time.time() - t0 < 15, ln.state  # il tracker non tiene viva la partita
+    pid = int(pidf.read_text())
+    end = time.time() + 5
+    while psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE and time.time() < end:
+        time.sleep(0.1)
+    assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE, "figlio del tracker ancora vivo"
+    print("ok  app abbinate: piu' righe, chiuse a fine partita con i loro figli")
 
 
 def test_battlenet_launch_non_aspetta_il_launcher(tmp_path: Path):
@@ -328,4 +361,6 @@ if __name__ == "__main__":
         test_sharpemu_ps5(Path(t))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         test_shortcut(Path(t))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        test_companion_apps(Path(t))
     print("TUTTI I TEST OK")

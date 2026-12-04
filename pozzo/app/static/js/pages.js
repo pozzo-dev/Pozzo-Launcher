@@ -251,7 +251,7 @@ async function renderStats(pv) {
 }
 
 /* ---- migliori giochi: Top 100 per console e classifica globale (100/1000) */
-const TOP_F = { limit: +store.get("topLimit", 100) || 100, own: "", plat: "" };
+const TOP_F = { limit: +store.get("topLimit", 100) || 100, own: "", plat: "", q: "" };
 let topTimer = 0;
 async function renderTop(pv) {
   clearTimeout(topTimer);
@@ -262,9 +262,7 @@ async function renderTop(pv) {
   catch (e) { pv.innerHTML = `<div class="page"><p>${esc(e.message)}</p></div>`; return; }
   if (S.view.type !== "top" || (S.view.id || "all") !== pid) return;
   const js = d.job, run = js.status === "running";
-  const items = d.items.filter((t) => (!TOP_F.own || (TOP_F.own === "owned") === t.owned) && (!glob || !TOP_F.plat || t.platform === TOP_F.plat));
   const plats = [...new Set(d.items.map((t) => t.platform))].sort((a, b) => collator.compare(platName(a), platName(b)));
-  const opt = (v, l, sel) => `<option value="${esc(v)}"${String(v) === String(sel) ? " selected" : ""}>${esc(l)}</option>`;
   const pct = (x) => Math.round(x * 100);
   const row = (t, i) => `<div class="top-row" data-id="${t.id}">
       <span class="top-n">${i + 1}</span>
@@ -276,24 +274,37 @@ async function renderTop(pv) {
       <span class="top-s" title="${window.t("h.top.scoreTitle")}">${pct(glob ? t.best ?? t.score : t.score)}</span></div>`;
   pv.innerHTML = `<div class="page top" data-view="top">
     <p class="muted small">${t("h.top.help", {note: glob ? t("h.top.sameGame") : t("h.top.regional")})}</p>
-    <div class="top-tools">
-      ${glob ? `<select class="field" id="top-limit">${opt(100, "Top 100", TOP_F.limit)}${opt(1000, "Top 1000", TOP_F.limit)}</select>
-        <select class="field" id="top-plat">${opt("", t("h.top.allConsoles"), TOP_F.plat)}${plats.map((p) => opt(p, platName(p), TOP_F.plat)).join("")}</select>` : ""}
-      <select class="field" id="top-own">${opt("", t("h.top.ownedAndDl"), TOP_F.own)}${opt("owned", t("h.top.onlyOwned"), TOP_F.own)}${opt("net", t("h.top.onlyDl"), TOP_F.own)}</select>
-      <button class="btn" id="top-fetch"${run ? " disabled" : ""} title="${t("h.top.fetchHelp", {all: glob ? t("h.top.ofAll") : ""})}">↻ ${t("h.top.updateVotes")}${glob ? " " + t("h.top.allParen") : ""}</button>
-      <button class="btn" id="top-stop"${run ? "" : " hidden"}>■ ${t("h.common.stop")}</button>
-    </div>
+    ${pageTools({
+      search: { value: TOP_F.q },
+      filters: [
+        // quanti in classifica: e' la lunghezza della lista scaricata, non un filtro (data-limit: Azzera non la tocca)
+        glob ? toolSelect("data-limit", t("h.top.rankSize"), [[100, "Top 100"], [1000, "Top 1000"]], TOP_F.limit) : "",
+        glob ? toolSelect('data-f="plat"', t("a.nav.consoles"), [["", t("h.top.allConsoles")], ...plats.map((p) => [p, platName(p)])], TOP_F.plat) : "",
+        toolSelect('data-f="own"', t("b.tools.status"), [["", t("h.top.ownedAndDl")], ["owned", t("h.top.onlyOwned")], ["net", t("h.top.onlyDl")]], TOP_F.own),
+      ],
+      actions: `<button class="btn" id="top-fetch"${run ? " disabled" : ""} title="${t("h.top.fetchHelp", {all: glob ? t("h.top.ofAll") : ""})}">↻ ${t("h.top.updateVotes")}${glob ? " " + t("h.top.allParen") : ""}</button>
+        <button class="btn" id="top-stop"${run ? "" : " hidden"}>■ ${t("h.common.stop")}</button>`,
+    })}
     <div id="top-job"></div>
-    ${items.length ? `<div class="top-list" id="top-rows"></div>`
-      : `<p class="muted">${t("h.top.none")}${TOP_F.own || TOP_F.plat ? " " + t("h.top.withFilters") : ""}. ${t("h.top.hint")}</p>`}</div>`;
-  if (items.length) vlist(pv, $("#top-rows", pv), items, (t) => row(t, items.indexOf(t)), { gap: 4 });
+    <div class="top-list" id="top-rows"></div></div>`;
+  const draw = () => {
+    const q = fold(TOP_F.q);
+    const items = d.items.filter((x) => (!TOP_F.own || (TOP_F.own === "owned") === x.owned) && (!glob || !TOP_F.plat || x.platform === TOP_F.plat)
+      && (!q || fold(x.title).includes(q)));
+    pageToolsState(pv, items.length, d.items.length, TOP_F.own || TOP_F.plat || q);
+    if (items.length) return vlist(pv, $("#top-rows", pv), items, (x) => row(x, d.items.indexOf(x)), { gap: 4 });  // la posizione resta quella in classifica
+    $("#top-rows", pv).innerHTML = `<p class="muted">${t("h.top.none")}${TOP_F.own || TOP_F.plat || q ? " " + t("h.top.withFilters") : ""}. ${t("h.top.hint")}</p>`;
+  };
+  if (glob && TOP_F.plat && !plats.includes(TOP_F.plat)) TOP_F.plat = "";
+  draw();
   renderJobInto($("#top-job"), js);
   const re = () => renderTop(pv);
-  $("#top-own").onchange = (e) => { TOP_F.own = e.target.value; re(); };
-  if (glob) {
-    $("#top-limit").onchange = (e) => { TOP_F.limit = +e.target.value; store.set("topLimit", TOP_F.limit); re(); };
-    $("#top-plat").onchange = (e) => { TOP_F.plat = e.target.value; re(); };
-  }
+  wirePageTools(pv, {
+    onSearch: (v) => { TOP_F.q = v; draw(); },
+    onFilter: (k, v) => { TOP_F[k] = v; draw(); },
+    onReset: () => { Object.assign(TOP_F, { own: "", plat: "", q: "" }); draw(); },
+  });
+  $("[data-limit]", pv)?.addEventListener("change", (e) => { TOP_F.limit = +e.target.value; store.set("topLimit", TOP_F.limit); re(); });
   $("#top-fetch").onclick = async () => {
     try { await api("/api/top/fetch", { body: { pid } }); } catch (e) { return toast(e.message, true); }
     re();
@@ -357,7 +368,7 @@ function openLightbox(list, i) {
       list.splice(i, 1);
       if (!list.length) { close(); } else { i = Math.min(i, list.length - 1); draw(); }
       if (S.view.type === "shots") renderShots($("#plugin-view"));
-      if (S.detail) openDetail(S.detail.id);
+      if (S.detail) openDetail(S.detail.id, true);
     }
   };
   document.addEventListener("keydown", keys, true);
@@ -432,9 +443,11 @@ async function openProfile(d) {
   $("#pf-game").textContent = `— ${d.title} (${PF.platform})`;
   $("#pf-before").value = p.before || "";
   $("#pf-after").value = p.after || "";
-  $("#pf-comp-exe").value = p.companion || "";
-  $("#pf-comp-args").value = p.companion_args || "";
-  $("#pf-comp-kill").checked = p.companion_close === "1";
+  // profili vecchi: percorso senza virgolette e argomenti a parte -> una riga «"percorso" argomenti»
+  const comp = (p.companion || "").split("\n");
+  if (p.companion_args) comp[0] = `"${comp[0].replace(/"/g, "")}" ${p.companion_args}`;
+  $("#pf-comp-exe").value = comp.join("\n");
+  $("#pf-comp-kill").checked = p.companion_close !== "0"; // chiuse a fine partita salvo scelta contraria
   const au = p.auto || {};
   for (const w of ["b", "a"]) {
     const n = w === "b" ? "before" : "after";
@@ -453,6 +466,11 @@ async function openProfile(d) {
   $("#pf-au-pad").checked = !!pd.enabled; $("#pf-au-padmap").value = Object.entries(pd.map || {}).map(([k, v]) => `${k}=${v}`).join(", ");
   $("#pf-au-padturbo").value = Object.entries(pd.turbo || {}).map(([k, v]) => `${k}:${v}`).join(", "); $("#pf-au-paddz").value = pd.deadzone || 0;
   $("#pf-au-padswap").checked = !!pd.swap; $("#pf-au-padinv").checked = !!pd.invert_y; $("#pf-au-magpie").value = au.magpie || "";
+  // sezioni chiuse se vuote: la vista resta pulita, ma cio' che e' impostato si vede subito
+  for (const sec of document.querySelectorAll("#prof-dlg .pf-sec")) {
+    sec.open = [...sec.querySelectorAll("input, select, textarea")].some((el) => el.type === "checkbox"
+      ? el.checked && !["pf-au-bwait", "pf-au-await", "pf-comp-kill"].includes(el.id) : el.value && el.value !== "0");
+  }
   $("#pf-emu-box").hidden = !!PF.pc; // giochi PC: solo gli script
   if (PF.pc) {  // niente emulatore: si azzerano i campi rimasti dal gioco aperto prima
     $("#pf-emu").innerHTML = ""; $("#pf-core").innerHTML = "";
@@ -488,8 +506,8 @@ function pfRefresh() {
 async function saveProfile(reset = false) {
   if (!PF) return toast(t("h.prof.notLoaded"), true);
   // app da avviare insieme al gioco (facoltativa), per giochi PC e console: tre campi nel profilo
-  const comp = { companion: $("#pf-comp-exe").value.trim(), companion_args: $("#pf-comp-args").value.trim(),
-    companion_close: $("#pf-comp-kill").checked ? "1" : "",
+  const comp = { companion: $("#pf-comp-exe").value.trim(), companion_args: "",
+    companion_close: $("#pf-comp-kill").checked ? "1" : "0",
     auto: { before_cmd: $("#pf-au-bcmd").value, before_cwd: $("#pf-au-bcwd").value, before_wait: $("#pf-au-bwait").checked,
       after_cmd: $("#pf-au-acmd").value, after_cwd: $("#pf-au-acwd").value, after_wait: $("#pf-au-await").checked,
       res: $("#pf-au-res").value, power: $("#pf-au-power").value, kill: $("#pf-au-kill").value, hdr: $("#pf-au-hdr").checked, archive: $("#pf-au-archive").checked,
@@ -503,11 +521,11 @@ async function saveProfile(reset = false) {
   } catch (e) { return toast(e.message, true); }
   $("#prof-dlg").close();
   toast(reset ? t("h.prof.removed") : t("h.prof.saved"));
-  if (S.detail?.id === PF.id) openDetail(PF.id);
+  if (S.detail?.id === PF.id) openDetail(PF.id, true);
 }
 
 /* ---- obiettivi sbloccati: totali per store dai giochi gia' aperti (Steam, GOG, Epic) */
-const ACH_F = { show: store.get("achShow", ""), src: "", sort: store.get("achSort", "progress") };
+const ACH_F = { show: store.get("achShow", ""), sort: store.get("achSort", "progress"), src: "", q: "" };
 async function renderAchievements(pv) {
   let d;
   try { d = await api("/api/achievements"); } catch (e) { pv.innerHTML = `<div class="page"><p>${esc(e.message)}</p></div>`; return; }
@@ -537,20 +555,24 @@ async function renderAchievements(pv) {
       ${d.recent.length ? `<div class="scard"><h3>${t("h.ach.recent")}</h3><div class="ach-rows">${d.recent.map((a) => row(a, (x) => day(x.unlocked_at))).join("")}</div></div>` : ""}
       ${d.rare.length ? `<div class="scard"><h3>${t("h.ach.rare")}</h3><p class="muted small">${t("h.ach.rareHelp")}</p><div class="ach-rows">${d.rare.map((a) => row(a, (x) => t("f.ach.rarity", { p: x.rarity_pct.toLocaleString(GSI18n.lang) }))).join("")}</div></div>` : ""}
     </div>` : ""}
-    <div class="scard"><div class="scard-h"><h3>${t("h.ach.games")}</h3>
-      <select class="field" id="ach-sort" aria-label="${t("h.ach.sortLabel")}">${[["progress", "h.ach.sortProgress"], ["recent", "h.ach.sortRecent"], ["name", "h.ach.sortName"]]
-        .map(([v, k]) => `<option value="${esc(v)}"${ACH_F.sort === v ? " selected" : ""}>${t(k)}</option>`).join("")}</select></div>
-      <div class="pchips" id="ach-chips"></div>
+    <div class="scard"><h3>${t("h.ach.games")}</h3>
+      ${pageTools({
+        search: { value: ACH_F.q },
+        filters: [
+          toolSelect('data-f="show"', t("b.tools.status"), [["", t("h.ach.all")], ["playing", t("h.ach.inProgress")], ["done", t("h.ach.completed")], ["none", t("h.ach.notStarted")]], ACH_F.show),
+          srcs.length > 1 ? toolSelect('data-f="src"', t("b.common.store"), [["", t("h.ach.allStores")], ...srcs.map((k) => [k, names[k] || k])], ACH_F.src) : "",
+        ],
+        sort: toolSelect("data-sort", t("h.ach.sortLabel"), [["progress", t("h.ach.sortProgress")], ["recent", t("h.ach.sortRecent")], ["name", t("h.ach.sortName")]], ACH_F.sort),
+      })}
       <div class="free-grid" id="ach-grid"></div></div></div>`;
   const draw = () => {
-    const chip = (k, v, l) => `<button class="pchip${ACH_F[k] === v ? " on" : ""}" data-f="${k}" data-v="${esc(v)}">${l}</button>`;
     const by = { "": () => true, playing: (x) => x.unlocked && x.unlocked < x.total, done: (x) => x.unlocked === x.total, none: (x) => !x.unlocked };
-    $("#ach-chips", pv).innerHTML = chip("show", "", t("h.ach.all")) + chip("show", "playing", t("h.ach.inProgress"))
-      + chip("show", "done", `✓ ${t("h.ach.completed")}`) + chip("show", "none", t("h.ach.notStarted"))
-      + (srcs.length > 1 ? `<span class="sep"></span>${chip("src", "", t("h.ach.allStores"))}${srcs.map((k) => chip("src", k, names[k] || esc(k))).join("")}` : "");
     const sorts = { progress: (a, b) => b.unlocked / b.total - a.unlocked / a.total || collator.compare(a.title, b.title),
       recent: (a, b) => (b.last_at || 0) - (a.last_at || 0) || collator.compare(a.title, b.title), name: (a, b) => collator.compare(a.title, b.title) };
-    const items = d.games.filter((x) => by[ACH_F.show](x) && (!ACH_F.src || x.source === ACH_F.src)).sort(sorts[ACH_F.sort] || sorts.progress);
+    const q = fold(ACH_F.q);
+    const items = d.games.filter((x) => (by[ACH_F.show] || by[""])(x) && (!ACH_F.src || x.source === ACH_F.src) && (!q || fold(x.title).includes(q)))
+      .sort(sorts[ACH_F.sort] || sorts.progress);
+    pageToolsState(pv, items.length, d.games.length, ACH_F.show || ACH_F.src || q);
     $("#ach-grid", pv).innerHTML = items.length ? items.map((x) => { const p = pct(x.unlocked, x.total); return `<div class="free-card${x.id ? "" : " ach-nolink"}"${x.id ? ` data-id="${x.id}" role="button" tabindex="0"` : ""}>
       <div class="fc-cover">${x.id ? `<img loading="lazy" src="/img/${x.id}/cover?w=300" alt="" data-onerr="remove">` : ""}
         <span class="fc-kind">${names[x.source] || esc(x.source)}</span>${p === 100 ? `<span class="fc-owned">✓ 100%</span>` : ""}</div>
@@ -561,10 +583,13 @@ async function renderAchievements(pv) {
       : `<p class="muted">${t("h.ach.noneFilter")}</p>`;
   };
   draw();
-  $("#ach-sort", pv).onchange = (e) => { ACH_F.sort = e.target.value; store.set("achSort", ACH_F.sort); draw(); };
+  wirePageTools(pv, {
+    onSearch: (v) => { ACH_F.q = v; draw(); },
+    onFilter: (k, v) => { ACH_F[k] = v; if (k === "show") store.set("achShow", v); draw(); },
+    onSort: (v) => { ACH_F.sort = v; store.set("achSort", v); draw(); },
+    onReset: () => { Object.assign(ACH_F, { show: "", src: "", q: "" }); store.set("achShow", ""); draw(); },
+  });
   pv.onclick = (e) => {
-    const f = e.target.closest("[data-f]");
-    if (f) { ACH_F[f.dataset.f] = f.dataset.v; if (f.dataset.f === "show") store.set("achShow", f.dataset.v); return draw(); }
     const g = e.target.closest("[data-id]");
     if (g) openDetail(+g.dataset.id);
   };

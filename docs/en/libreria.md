@@ -164,7 +164,9 @@ ShadowPlay and AMD ReLive during the session: they are imported automatically an
 In the game details, Steam, GOG and Epic achievements appear (progress bar, icons, locked and unlocked, rarity) next to
 RetroAchievements. The **Unlocked achievements** page shows totals per store for the games whose details you have
 opened at least once. Steam needs the API key and SteamID (**Settings › Stores › Account**, checked when you save);
-GOG and Epic use the account already connected and read **installed** games only.
+GOG and Epic use the account already connected and read **installed** games only. The page's games can be searched,
+filtered (status: in progress, completed, not started; store) and sorted by progress, latest unlock or title, with the
+same bar as the library.
 
 ## One Version Per Game
 
@@ -222,6 +224,8 @@ The **🎲 What do you want to play?** button asks a few quick questions (how mu
 - The composite score combines critic reviews (Metacritic/IGDB) and player ratings.
 - In the global leaderboard, multi-platform titles appear once, favoring your owned version.
 - **↻ Update online ratings** queries IGDB and RAWG for candidate scores.
+- The bar above the leaderboard has **search** and **Filter**: length (Top 100 / Top 1000), console, owned or
+  downloadable. While filtering, each game keeps its leaderboard position.
 
 ![Top Games: Top 100 with composite score, vote count, and owned/downloadable indicators](../images/libreria-migliori.jpg)
 
