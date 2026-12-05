@@ -647,6 +647,8 @@ def _catalog_entries(cfg, cache, merged: dict, pc_entries: list[dict] = ()) -> t
                     existing["magnet"] = it["magnet"]
                 if not is_file_list:
                     apply_store_meta(existing, meta)
+                    if it.get("cover"):
+                        apply_store_meta(existing, {"cover": it["cover"]})
                 continue
             e = _catalog_to_store_game(it, pid, meta, url)
             if kind:
@@ -670,6 +672,8 @@ def _catalog_entries(cfg, cache, merged: dict, pc_entries: list[dict] = ()) -> t
             # Solo per le schede di gioco (type_a/type_b/type_c): i file hanno gia' i loro metadati.
             if not is_file_list:
                 apply_store_meta(e, meta)
+                if it.get("cover"):
+                    apply_store_meta(e, {"cover": it["cover"]})
             # dati offline (LaunchBox/TheGamesDB) cercati dal pulsante "Metadati store": riempiono solo i vuoti
             off = cache.kv_get("storemeta:" + e["key"]) or {}
             apply_store_meta(e, off)

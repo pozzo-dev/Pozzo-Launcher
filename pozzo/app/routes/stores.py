@@ -461,6 +461,9 @@ def build_router(ctx) -> APIRouter:
         opts.pop("urls", None)
         if body.get("type"):
             opts["type"] = str(body["type"])
+        elif len(urls) > 1:
+            # più elenchi nella stessa console possono avere formati diversi: si lascia il riconoscimento per pagina
+            opts.pop("type", None)
         if urls:
             settings[pid] = {**opts, "urls": urls} if opts else urls
         else:  # nessun URL: la console esce dai cataloghi, con le sue opzioni

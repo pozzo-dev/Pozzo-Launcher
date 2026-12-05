@@ -783,16 +783,16 @@
     {
       "id": "minerva",
       "name": "Store Minerva + Switch",
-      "version": "2.0",
+      "version": "2.1",
       "author": "Pozzo Launcher",
       "description": "Con un clic aggiunge allo Store online gli archivi Minerva di ogni console e gli store preimpostati Switch, Switch 2, PS4 e PS5; poi una scheda per console per leggere i giochi.",
-      "min_app": "0.20.2",
+      "min_app": "0.22.1",
       "base": "minerva/",
       "files": {
-        "backend.py": "78937cd8aabd0f3ef56688f0da8365ef0add676a177632e68727a02f9c31c7eb",
+        "backend.py": "5e384345728c5a6c925e20c54bc80b13143760e9a80329cac9b95580eec1f1d1",
         "frontend.js": "aaeddeccbf0c3a239257c0ca3b5a2a03b39f75e33b8981ca8c987cf6b0e7c76c",
         "locales.json": "f579748629189fffb579bf70a0215b97c80e718035189aa2577cd0a850b69027",
-        "plugin.toml": "e5be7d6057c7cddfed473a36b02a76865427a502d44a5caed353567ddbfe1ede",
+        "plugin.toml": "7e8693a6f3f0fef901f1ecdd1bf89c83e645d22146d66a7ee5ad8a3f64ab16c6",
         "screenshot.png": "e1c74da2bc76a8235b9f3d748d58fb2dd3e6bd53ed58446b0bda00818d7a713f",
         "style.css": "15486d4f57f91e1d40637e1f17d3c7b2acf63f74f860ef7a8d601b0ea7e9b46e"
       },

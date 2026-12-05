@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.1 (2026-12-05)
+### Aggiunto
+
+- Store online: supporto BlueRoms (schede, copertine e magnet) su tutte le console e nell'estensione Store Minerva (v2.1)
+
+### Corretto
+
+- Store online: riconoscimento automatico del formato anche quando una console aveva un tipo fissato in precedenza
+
 ## 0.22.0 (2026-12-04)
 
 ### Aggiunto

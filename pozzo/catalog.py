@@ -15,6 +15,7 @@ client torrent predefinito.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import html
 import random
@@ -50,6 +51,7 @@ class CatalogItem(TypedDict):
     url: str
     magnet: str | None
     group: NotRequired[str | None]  # lettera del raggruppamento (solo type_b)
+    cover: NotRequired[str | None]  # URL copertina se presente nella scheda (es. type_e)
 
 
 ParserFunc = Callable[..., Any]  # (html, base_url, exts, config) -> list[CatalogItem] oppure (items, pagine)
@@ -127,6 +129,35 @@ def single_file_magnet(page: str) -> str | None:
         return None
     m = max(mags, key=len)  # quello del pulsante, con i tracker (l'altro, nei dati della pagina, ne e' privo)
     return re.sub(r"&so=[\d,-]*", "", m) + f"&so={so.group(1)}"
+
+
+# BlueRoms: ogni gioco ha /game/<console>/<slug> con un pulsante /download/<token>, la cui pagina
+# contiene <button id="magnet-button" data-link="<base64>">
+BLUEROMS_GAME = re.compile(r"^https?://(?:www\.)?blueroms\.ws/game/[^/]+/[^/?#]+", re.I)
+
+
+def blueroms_download_url(page: str, base_url: str) -> str | None:
+    """Link /download/... dalla pagina di un gioco BlueRoms."""
+    _require_soup()
+    soup = BeautifulSoup(page or "", "html.parser")
+    a = soup.select_one('a[href^="/download/"], a[href*="/download/"]')
+    href = (a.get("href") or "").strip() if a is not None else ""
+    return urljoin(base_url, href) if href else None
+
+
+def blueroms_decode_magnet(dl_page: str) -> str | None:
+    """Decodifica il link magnet dal pulsante #magnet-button[data-link] della pagina /download/ di BlueRoms."""
+    _require_soup()
+    soup = BeautifulSoup(dl_page or "", "html.parser")
+    btn = soup.select_one("#magnet-button[data-link]")
+    raw = (btn.get("data-link") or "").strip() if btn is not None else ""
+    if not raw:
+        return None
+    try:
+        decoded = base64.b64decode(raw).decode("utf-8", "replace").strip()
+    except Exception:
+        return None
+    return decoded if decoded.startswith("magnet:") else None
 
 
 def _require_soup() -> None:
@@ -241,7 +272,14 @@ def next_page_url(page: str, base_url: str) -> str | None:
     a = (soup.select_one("a[rel='next'][href]") or soup.select_one("link[rel='next'][href]")
          or soup.select_one("a.nextpostslink[href]") or soup.select_one("a.next.page-numbers[href]"))
     href = (a.get("href") or "").strip() if a is not None else ""
-    return urljoin(base_url, href) if href else None
+    if href and href != "#":
+        return urljoin(base_url, href)
+    for pa in soup.select(".pagination a[href]"):
+        if _clean_text(pa) in ("»", "›", "Next", "next"):
+            phref = (pa.get("href") or "").strip()
+            if phref and phref != "#":
+                return urljoin(base_url, phref)
+    return None
 
 
 # --------------------------------------------------------------------------- type_d: elenco A-Z su una pagina
@@ -345,6 +383,61 @@ def parse_type_b(page: str, base_url: str, exts: set[str] | None = None,
     return items
 
 
+# --------------------------------------------------------------------------- type_e: schede a griglia (BlueRoms)
+
+def parse_type_e_index(page: str, base_url: str, exts: set[str] | None = None,
+                       config: dict | None = None) -> tuple[list[CatalogItem], int]:
+    """Legge una pagina a griglia di schede (es. blueroms.ws/switch2).
+
+    Ogni scheda è `div.card` con titolo/link in `.card-title a[href]`, dimensione dopo «Size:» in `.card-text`
+    e paginatore Bootstrap `.pagination a[href]` (?page=N).
+    """
+    _require_soup()
+    soup = BeautifulSoup(page, "html.parser")
+    items: list[CatalogItem] = []
+    seen: set[str] = set()
+    for card in soup.select("div.card"):
+        a = card.select_one("h4.card-title a[href], .card-title a[href]")
+        if a is None:
+            continue
+        href = (a.get("href") or "").strip()
+        if not href or href.startswith(("javascript:", "#", "magnet:")):
+            continue
+        name = _clean_text(a)
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        body = card.select_one(".card-text")
+        size = None
+        if body is not None:
+            txt = _clean_text(body)
+            m_sz = re.search(r"Size:\s*(.+?)(?:\s+Release Date:|\s+Score:|$)", txt, re.I)
+            size = parse_size(m_sz.group(1)) if m_sz else parse_size(txt)
+        img = card.select_one(".card-image img[src], img[src]")
+        src = (img.get("src") or "").strip() if img is not None else ""
+        cover = urljoin(base_url, src) if src and not src.startswith("data:") else None
+        item: CatalogItem = {"name": name, "size": size, "url": urljoin(base_url, href), "magnet": None}
+        if cover:
+            item["cover"] = cover
+        items.append(item)
+
+    total = 1
+    for a in soup.select(".pagination a[href]"):
+        raw = (a.get("href") or "").strip()
+        if not raw or raw == "#":
+            continue
+        for val in parse_qs(urlparse(raw).query).get("page") or []:
+            if val.isdigit():
+                total = max(total, int(val))
+    return items, total
+
+
+def parse_type_e_page(page: str, base_url: str, exts: set[str] | None = None,
+                      config: dict | None = None) -> list[CatalogItem]:
+    """Voci di una pagina successiva alla prima di una griglia di schede (type_e)."""
+    return parse_type_e_index(page, base_url, exts, config)[0]
+
+
 # --------------------------------------------------------------------------- registro dei parser
 
 def _parse_filelist(page: str, base_url: str, exts: set[str] | None = None,
@@ -359,6 +452,7 @@ PARSERS: dict[str, ParserFunc] = {
     "type_b": parse_type_b,
     "type_c": parse_type_c_index,
     "type_d": parse_type_d_index,
+    "type_e": parse_type_e_index,
 }
 
 
@@ -393,6 +487,8 @@ def detect_kind(page: str) -> str | None:
                 return "type_b"
     if soup.select_one("article h2.post-title a[href], article h2.entry-title a[href], article h1.entry-title a[href]"):
         return "type_c"
+    if soup.select_one("div.card h4.card-title a[href], div.card .card-title a[href]"):
+        return "type_e"
     # elenco A-Z completo su una pagina: struttura .az-listing o tanti link in lista dentro l'articolo
     if soup.select_one("div.az-listing") or len(soup.select("article ul li a[href]")) >= 50:
         return "type_d"
@@ -402,7 +498,7 @@ def detect_kind(page: str) -> str | None:
 # --------------------------------------------------------------------------- URL e chiavi di cache
 
 def page_url(base_url: str, page: int, kind: str = "type_a") -> str:
-    """URL della pagina N: `/categoria/page/N/` per gli archivi (type_c), `?lcp_page0=N` per type_a."""
+    """URL della pagina N: `/categoria/page/N/` per type_c, `?page=N` per type_e, `?lcp_page0=N` per type_a."""
     if page <= 1:
         return base_url
     parts = urlparse(base_url)
@@ -410,7 +506,7 @@ def page_url(base_url: str, page: int, kind: str = "type_a") -> str:
         path = parts.path.rstrip("/")
         return urlunparse((parts.scheme, parts.netloc, f"{path}/page/{page}/", parts.params, parts.query, ""))
     qs = parse_qs(parts.query)
-    qs["lcp_page0"] = [str(page)]
+    qs["page" if kind == "type_e" else "lcp_page0"] = [str(page)]
     return urlunparse((parts.scheme, parts.netloc, parts.path, parts.params, urlencode(qs, doseq=True),
                        parts.fragment))
 
@@ -602,6 +698,24 @@ async def fetch(cfg, cache, client, platform, url: str, log=print, options: dict
     if kind in ("type_b", "type_d"):  # indice unico, nessuna paginazione
         got = parser(first, url, exts, options)
         entries = got[0] if isinstance(got, tuple) else got  # type_d restituisce anche le pagine
+        total = 1
+    else:
+        entries, total = parser(first, url, exts, options)
+
+    if not entries and chosen is not None:
+        detected = detect_kind(first)
+        if detected and detected != kind:
+            kind = detected
+            parser = PARSERS[kind]
+            log(f"{platform.name}: formato «{kind}» riconosciuto nella pagina (al posto di «{chosen}»)")
+            if kind in ("type_b", "type_d"):
+                got = parser(first, url, exts, options)
+                entries = got[0] if isinstance(got, tuple) else got
+                total = 1
+            else:
+                entries, total = parser(first, url, exts, options)
+
+    if kind in ("type_b", "type_d"):  # indice unico, nessuna paginazione
         cache.kv_set(cache_key(kind, url), {"url": url, "index_url": url, "pid": platform.id,
                                             "time": time.time(), "entries": entries})
         _prune(cache, platform.id, url, {kind: 1})
@@ -609,9 +723,8 @@ async def fetch(cfg, cache, client, platform, url: str, log=print, options: dict
         log(f"{platform.name}: {len(entries):,} giochi da {url}")
         return entries
 
-    # type_a / type_c: la prima pagina dichiara quante sono, poi si leggono le successive
-    entries, total = parser(first, url, exts, options)
-    page_parser = parse_type_c_page if kind == "type_c" else parse_type_a_page
+    # type_a / type_c / type_e: la prima pagina dichiara quante sono, poi si leggono le successive
+    page_parser = {"type_c": parse_type_c_page, "type_e": parse_type_e_page}.get(kind, parse_type_a_page)
     cache.kv_set(cache_key(kind, url, 1), {"url": url, "index_url": url, "pid": platform.id, "page": 1,
                                            "total_pages": total, "time": time.time(), "entries": entries})
     tick(1, total, len(entries))
@@ -622,8 +735,8 @@ async def fetch(cfg, cache, client, platform, url: str, log=print, options: dict
         if stopped():  # interruzione richiesta: si tiene quello che è già stato salvato pagina per pagina
             log(f"{platform.name}: lettura interrotta alla pagina {page}/{total}")
             break
-        if kind == "type_c" and total <= 1:
-            purl = next_page_url(cur_html, cur_url)  # paginatore senza numeri: si segue «next»
+        if kind == "type_e" or (kind == "type_c" and total <= 1):
+            purl = next_page_url(cur_html, cur_url)  # paginatore senza totale o a finestra scorrevole: si segue «next»
             if not purl:
                 break
         else:
@@ -636,8 +749,13 @@ async def fetch(cfg, cache, client, platform, url: str, log=print, options: dict
         page += 1
         cur_html = await _get_page(cfg, cache, client, platform.id, purl, log)
         cur_url = purl
-        total = max(total, page)
-        fresh = [e for e in page_parser(cur_html, purl, exts, options) if e["name"] not in seen]
+        if kind == "type_e":
+            fresh_raw, pg_total = parse_type_e_index(cur_html, purl, exts, options)
+            total = max(total, page, pg_total)
+        else:
+            total = max(total, page)
+            fresh_raw = page_parser(cur_html, purl, exts, options)
+        fresh = [e for e in fresh_raw if e["name"] not in seen]
         seen.update(e["name"] for e in fresh)
         cache.kv_set(cache_key_url(kind, purl), {"url": purl, "index_url": url, "pid": platform.id,
                                                 "page": page, "total_pages": total, "time": time.time(),

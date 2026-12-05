@@ -302,27 +302,51 @@ def build_router(ctx) -> APIRouter:
         return {"ok": True}
 
     def _single_magnet(g: dict) -> str | None:
-        """Magnet che scarica solo questo gioco da un torrent di set (Minerva), letto una volta dalla sua pagina."""
+        """Magnet che scarica solo questo gioco (Minerva set con so=, oppure pagina BlueRoms), letto una volta."""
         from ... import catalog
         from ...cache import Cache
-        pages = [s["url"] for s in (g.get("launch") or {}).get("sources") or [] if catalog.MINERVA_ROM.match(s.get("url") or "")]
-        if not pages:
+        srcs = [s.get("url") or "" for s in (g.get("launch") or {}).get("sources") or []]
+        minerva_pages = [u for u in srcs if catalog.MINERVA_ROM.match(u)]
+        blue_pages = [u for u in srcs if catalog.BLUEROMS_GAME.match(u)]
+        if not minerva_pages and not blue_pages:
             return None
         c = Cache(cfg.cache)
         try:
-            hit = c.kv_get("minerva:so:" + pages[0])
-            if hit == "":  # pagina senza magnet: si riguarda dopo un'ora (il sito puo' cambiare), non per sempre
-                hit = c.kv_get("minerva:so:" + pages[0], 3600)
-            if hit is None:
-                try:
-                    r = httpx.get(pages[0], timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
-                except httpx.HTTPError:
-                    return None  # rete giu': si riprova al prossimo clic
-                if r.status_code != 200:
-                    return None  # errore del sito: non si ricorda
-                hit = catalog.single_file_magnet(r.text)
-                c.kv_set("minerva:so:" + pages[0], hit or "")
-            return hit or None
+            if minerva_pages:
+                u = minerva_pages[0]
+                hit = c.kv_get("minerva:so:" + u)
+                if hit == "":  # pagina senza magnet: si riguarda dopo un'ora (il sito puo' cambiare), non per sempre
+                    hit = c.kv_get("minerva:so:" + u, 3600)
+                if hit is None:
+                    try:
+                        r = httpx.get(u, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+                    except httpx.HTTPError:
+                        r = None
+                    if r is not None and r.status_code == 200:
+                        hit = catalog.single_file_magnet(r.text)
+                        c.kv_set("minerva:so:" + u, hit or "")
+                if hit:
+                    return hit
+            if blue_pages:
+                u = blue_pages[0]
+                hit = c.kv_get("blueroms:mag:" + u)
+                if hit == "":
+                    hit = c.kv_get("blueroms:mag:" + u, 3600)
+                if hit is None:
+                    try:
+                        r = httpx.get(u, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+                        dl_url = catalog.blueroms_download_url(r.text, u) if r.status_code == 200 else None
+                        if dl_url:
+                            r2 = httpx.get(dl_url, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+                            hit = catalog.blueroms_decode_magnet(r2.text) if r2.status_code == 200 else None
+                        else:
+                            hit = None
+                    except httpx.HTTPError:
+                        return None
+                    c.kv_set("blueroms:mag:" + u, hit or "")
+                if hit:
+                    return hit
+            return None
         finally:
             c.close()
 

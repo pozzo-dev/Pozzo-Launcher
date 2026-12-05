@@ -80,24 +80,48 @@ def merge_catalogs(cats: dict, found: dict[str, list[str]], read, say=lambda key
     return cats, added, todo
 
 
-# Store preimpostati: per Switch le pagine che elencano TUTTI i giochi, per Switch 2 l'archivio di NXBrew,
-# per PS4/PS5 l'archivio di superpsx. I formati sono diversi (type_b, type_c, type_d): non si fissa un
-# "type" per la console, ogni pagina viene riconosciuta da sola (catalog.detect_kind).
+# Store preimpostati: per Switch gli elenchi completi (NXBrew, Ziperto, BlueRoms), per Switch 2
+# NXBrew e BlueRoms, per PS4/PS5 superpsx e BlueRoms, piu' tutte le console presenti su blueroms.ws.
+# I formati sono diversi (type_b..type_e): ogni pagina viene riconosciuta da sola (catalog.detect_kind).
 PRESETS: dict[str, list[str]] = {
     "switch": [
         "https://nxbrew.net/game-index/",             # elenco A-Z su una pagina (type_b)
         "https://www.ziperto.com/nintendo-switch-nsp/",  # archivio paginato (type_c)
         "https://www.ziperto.com/nintendo-switch-xci/",  # elenco XCI su una pagina (type_d)
+        "https://www.blueroms.ws/switch",             # schede a griglia (type_e, magnet)
     ],
     "switch2": [
         "https://nxbrew.net/switch-2-games/",         # archivio paginato: pagina 1 piu' /page/N/ (type_c)
+        "https://www.blueroms.ws/switch2",
     ],
     "ps4": [
         "https://www.superpsx.com/category/ps4/",
+        "https://www.blueroms.ws/ps4",
     ],
     "ps5": [
         "https://www.superpsx.com/category/ps5/",
+        "https://www.blueroms.ws/ps5",
     ],
+    "arcade": ["https://www.blueroms.ws/arcade"],
+    "dreamcast": ["https://www.blueroms.ws/dreamcast"],
+    "gba": ["https://www.blueroms.ws/gba"],
+    "megadrive": ["https://www.blueroms.ws/genesis"],
+    "neogeo": ["https://www.blueroms.ws/neogeo"],
+    "3ds": ["https://www.blueroms.ws/3ds"],
+    "n64": ["https://www.blueroms.ws/n64"],
+    "nds": ["https://www.blueroms.ws/nds"],
+    "gc": ["https://www.blueroms.ws/gamecube"],
+    "wii": ["https://www.blueroms.ws/wii"],
+    "wiiu": ["https://www.blueroms.ws/wiiu"],
+    "psx": ["https://www.blueroms.ws/ps1"],
+    "ps2": ["https://www.blueroms.ws/ps2"],
+    "ps3": ["https://www.blueroms.ws/ps3"],
+    "psp": ["https://www.blueroms.ws/psp"],
+    "psvita": ["https://www.blueroms.ws/psvita"],
+    "saturn": ["https://www.blueroms.ws/saturn"],
+    "snes": ["https://www.blueroms.ws/snes"],
+    "xbox": ["https://www.blueroms.ws/xbox"],
+    "xbox360": ["https://www.blueroms.ws/xbox360"],
 }
 
 

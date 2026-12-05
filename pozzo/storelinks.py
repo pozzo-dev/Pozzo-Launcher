@@ -482,6 +482,19 @@ def resolve(cache, url: str) -> str:
 
 def fetch(url: str, timeout: float = 20.0) -> dict:
     """Scarica la pagina del gioco e ne legge i link."""
-    r = httpx.get(url, headers=HEADERS, timeout=httpx.Timeout(timeout, connect=8), follow_redirects=True)
+    from .catalog import BLUEROMS_GAME, blueroms_decode_magnet, blueroms_download_url
+    t = httpx.Timeout(timeout, connect=8)
+    r = httpx.get(url, headers=HEADERS, timeout=t, follow_redirects=True)
     r.raise_for_status()
-    return parse_page(r.text, str(r.url))
+    final_url = str(r.url)
+    if BLUEROMS_GAME.match(final_url):
+        dl_url = blueroms_download_url(r.text, final_url)
+        links = []
+        if dl_url:
+            r2 = httpx.get(dl_url, headers=HEADERS, timeout=t, follow_redirects=True)
+            r2.raise_for_status()
+            mag = blueroms_decode_magnet(r2.text)
+            if mag:
+                links.append(_mk("game", "", "magnet", mag, "magnet"))
+        return {"url": final_url, "site": host(final_url), "links": links}
+    return parse_page(r.text, final_url)

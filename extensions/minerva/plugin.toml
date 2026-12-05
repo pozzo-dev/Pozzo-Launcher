@@ -1,6 +1,6 @@
 [plugin]
 name = "Store Minerva + Switch"
-version = "2.0"
+version = "2.1"
 author = "Pozzo Launcher"
 icon = "⌂"
 screenshot = "screenshot.png"
@@ -9,6 +9,6 @@ long_description = "«Importa store» aggiunge allo Store online di ogni console
 how_it_works = "1. Installa l'estensione e apri «Store Minerva» nella barra laterale.\n2. Premi «Importa store».\n3. Premi «Leggi» sulla scheda della console che ti interessa, oppure «Leggi i mai letti».\n4. I giochi compaiono nello Store online della console."
 features = ["Archivi Minerva per decine di console, con un clic", "Store preimpostati per Switch, Switch 2, PS4 e PS5", "Una scheda per console con giochi letti e «Leggi»", "Nessuno store già presente viene modificato"]
 api = 1
-min_app = "0.20.2"
+min_app = "0.22.1"
 permissions = ["rete:r-roms.github.io", "impostazioni", "file:lettura"]
 load = "lazy"

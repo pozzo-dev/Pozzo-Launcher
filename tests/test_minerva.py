@@ -55,20 +55,34 @@ def test_platform_hints():
 
 
 def test_store_preimpostati():
-    """I preset: Switch (tre elenchi completi), Switch 2 (NXBrew) e PS4/PS5 (superpsx) — e una copia indipendente dalla costante."""
+    """I preset: Switch, Switch 2, PS4/PS5 e tutte le console blueroms.ws — copia indipendente dalla costante."""
     pre = M.presets()
     assert pre["switch"] == [
         "https://nxbrew.net/game-index/",
         "https://www.ziperto.com/nintendo-switch-nsp/",
         "https://www.ziperto.com/nintendo-switch-xci/",
+        "https://www.blueroms.ws/switch",
     ], pre
-    assert pre["switch2"] == ["https://nxbrew.net/switch-2-games/"], pre
-    assert pre["ps4"] == ["https://www.superpsx.com/category/ps4/"], pre
-    assert pre["ps5"] == ["https://www.superpsx.com/category/ps5/"], pre
+    assert pre["switch2"] == [
+        "https://nxbrew.net/switch-2-games/",
+        "https://www.blueroms.ws/switch2",
+    ], pre
+    assert pre["ps4"] == [
+        "https://www.superpsx.com/category/ps4/",
+        "https://www.blueroms.ws/ps4",
+    ], pre
+    assert pre["ps5"] == [
+        "https://www.superpsx.com/category/ps5/",
+        "https://www.blueroms.ws/ps5",
+    ], pre
+    assert pre["ps2"] == ["https://www.blueroms.ws/ps2"], pre
+    assert pre["gc"] == ["https://www.blueroms.ws/gamecube"], pre
+    assert pre["megadrive"] == ["https://www.blueroms.ws/genesis"], pre
+    assert pre["psx"] == ["https://www.blueroms.ws/ps1"], pre
     pre["switch"].append("https://esempio.test/")  # il chiamante non deve modificare PRESETS
     assert "https://esempio.test/" not in M.PRESETS["switch"], M.PRESETS
     assert "https://esempio.test/" not in M.PRESETS["switch2"], M.PRESETS
-    print("ok  preset: Switch (NXBrew, Ziperto NSP/XCI), Switch 2 (NXBrew), PS4 e PS5 (superpsx), copia indipendente")
+    print("ok  preset: Switch, Switch 2, PS4/PS5 e console BlueRoms, copia indipendente")
 
 
 def test_merge_salta_store_presenti():
